@@ -112,3 +112,31 @@ export const openInvoicesOf = (invoices: InvoiceState[]): OpenInvoice[] =>
   invoices
     .filter((i) => i.carriedToInvoiceId === null && remaining(i) > 0)
     .map((i) => ({ id: i.id, dueDate: i.dueDate, remainingCents: remaining(i) }));
+
+/** Money received on a payment that no invoice has absorbed yet (an advance on future months). */
+export const unusedCents = (p: { amountCents: number; allocations: Allocation[] }): number =>
+  Math.max(0, p.amountCents - p.allocations.reduce((sum, a) => sum + a.amountCents, 0));
+
+/** Adds allocations, keeping one line per invoice. */
+export function mergeAllocations(current: Allocation[], added: Allocation[]): Allocation[] {
+  const total = new Map<string, number>();
+  for (const a of [...current, ...added]) total.set(a.invoiceId, (total.get(a.invoiceId) ?? 0) + a.amountCents);
+  return [...total].map(([invoiceId, amountCents]) => ({ invoiceId, amountCents }));
+}
+
+/** Spends advances (payments in the given order) on open invoices (oldest due first). */
+export function planCreditUse(
+  invoices: OpenInvoice[],
+  payments: { id: string; amountCents: number; allocations: Allocation[] }[],
+): { paymentId: string; added: Allocation[] }[] {
+  let open = invoices;
+  const plan: { paymentId: string; added: Allocation[] }[] = [];
+  for (const p of payments) {
+    const { allocations } = allocatePayment(open, unusedCents(p));
+    if (allocations.length === 0) continue;
+    plan.push({ paymentId: p.id, added: allocations });
+    const used = new Map(allocations.map((a) => [a.invoiceId, a.amountCents]));
+    open = open.map((i) => ({ ...i, remainingCents: i.remainingCents - (used.get(i.id) ?? 0) }));
+  }
+  return plan;
+}
