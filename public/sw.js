@@ -1,6 +1,6 @@
 // Service worker SchoolFlow — cache app-shell + offline (lecture seule).
 // L'écriture hors-ligne (outbox) est gérée côté app via IndexedDB, pas ici.
-const VERSION = "sf-v3";
+const VERSION = "sf-v4";
 const OUTBOX_DB = "schoolflow";
 const OUTBOX_STORE = "outbox";
 const SYNC_TAG = "outbox-flush";
@@ -104,12 +104,12 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Autres GET (data, images) → stale-while-revalidate.
+  // Autres GET (data RSC, images) → network-first : le cache ne sert que hors ligne.
+  // Servir le cache d'abord affichait les montants d'avant la dernière écriture.
   event.respondWith(
-    caches.match(request).then((hit) => {
-      const net = fetch(request).then((res) => put(PAGES, request, res)).catch(() => hit);
-      return hit || net;
-    }),
+    fetch(request)
+      .then((res) => put(PAGES, request, res))
+      .catch(() => caches.match(request).then((hit) => hit || Response.error())),
   );
 });
 
