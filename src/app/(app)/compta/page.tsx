@@ -12,6 +12,7 @@ import { Badge, Card, PageTitle, StatCard } from "@/presentation/components/ui";
 import { ExportButton } from "@/presentation/components/export-button";
 import { PayDialog } from "./compta-controls";
 import { DangerZone } from "./danger-zone";
+import { GenerateInvoices } from "./generate-invoices";
 import { InvoiceRowActions } from "./invoice-row-actions";
 import { PaymentRowActions } from "./payment-row-actions";
 import { loadPayerSummaries } from "./summaries";
@@ -109,6 +110,7 @@ export default async function ComptaPage({ searchParams }: { searchParams: Promi
         <PageTitle title="Comptabilité" subtitle={`Mensualités, arriérés et reçus certifiés · ${periodLabel(periodOf(local.date))}`} />
         <div className="flex flex-wrap items-start gap-3">
           {scope.all ? <ExportButton resource="invoices" label="Exporter les factures" /> : null}
+          {canWrite ? <GenerateInvoices month={periodLabel(periodOf(local.date))} currency={currency} /> : null}
           {canWrite ? (
             <PayDialog students={summaries} currency={symbol} defaultDescription={`Mensualité ${periodLabel(periodOf(local.date))}`} />
           ) : null}
