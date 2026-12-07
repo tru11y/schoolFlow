@@ -18,9 +18,14 @@ export interface LoginState {
   error: string | null;
 }
 
-/** Same-origin relative paths only (blocks open redirects such as `//evil.com`). */
+/**
+ * Same-origin relative paths only (blocks open redirects such as `//evil.com`).
+ * Never returns `/`: it is a prerendered redirect, which a Server Action redirect cannot follow.
+ */
 function safeNext(next: string | undefined): string {
-  return next && next.startsWith("/") && !next.startsWith("//") && !next.includes("\\") ? next : "/";
+  // Control characters are rejected too: URL parsers drop tabs and newlines, turning `/\t/host` into `//host`.
+  const safe = next && next.startsWith("/") && !next.startsWith("//") && !/[\\\x00-\x1f]/.test(next);
+  return safe && next !== "/" && !next.startsWith("/?") ? next : "/dashboard";
 }
 
 export async function loginAction(_prev: LoginState, formData: FormData): Promise<LoginState> {
