@@ -43,7 +43,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         />
         <main className="px-6 pb-12 md:px-10">{children}</main>
         {can(principal.role, "copilot:use") ? <CopilotFab /> : null}
-        <OutboxSync />
+        <OutboxSync userId={principal.userId} />
       </div>
     </div>
   );

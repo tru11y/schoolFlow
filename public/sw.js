@@ -1,6 +1,6 @@
 // Service worker SchoolFlow — cache app-shell + offline (lecture seule).
 // L'écriture hors-ligne (outbox) est gérée côté app via IndexedDB, pas ici.
-const VERSION = "sf-v4";
+const VERSION = "sf-v5";
 const OUTBOX_DB = "schoolflow";
 const OUTBOX_STORE = "outbox";
 const SYNC_TAG = "outbox-flush";
@@ -58,24 +58,61 @@ function idbDel(db, id) {
   });
 }
 
-async function flushOutbox() {
+function idbPut(db, item) {
+  return new Promise((resolve) => {
+    const r = db.transaction(OUTBOX_STORE, "readwrite").objectStore(OUTBOX_STORE).put(item);
+    r.onsuccess = r.onerror = () => resolve();
+  });
+}
+
+// Mêmes règles que src/presentation/offline/outbox.ts : effacer seulement ce qui est enregistré.
+async function judge(res) {
+  if (res.status === 401) return { kind: "signed-out" };
+  let body;
+  try {
+    body = await res.json();
+  } catch {
+    return { kind: "keep" };
+  }
+  if (res.ok && body?.ok === true) return { kind: "sent" };
+  if ((res.status === 400 || res.status === 422) && body?.ok === false) {
+    return { kind: "refused", message: body.error?.message ?? "Refusée par le serveur." };
+  }
+  return { kind: "keep" };
+}
+
+async function send() {
   const db = await idb();
-  const items = await idbAll(db);
+  const items = (await idbAll(db)).sort((a, b) => a.createdAt - b.createdAt);
   for (const it of items) {
+    if (it.refused) continue;
+    let res;
     try {
-      const res = await fetch(it.url, {
+      res = await fetch(it.url, {
         method: "POST",
-        headers: { "Content-Type": "application/json", "Idempotency-Key": it.id },
+        headers: {
+          "Content-Type": "application/json",
+          "Idempotency-Key": it.id,
+          "X-Captured-At": String(it.createdAt),
+          ...(it.owner ? { "X-Outbox-Owner": it.owner } : {}),
+        },
         body: JSON.stringify(it.body),
         credentials: "same-origin",
+        redirect: "manual",
       });
-      if (res.ok || (res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429)) {
-        await idbDel(db, it.id);
-      }
     } catch {
       break; // toujours hors ligne : SyncManager relancera
     }
+    const verdict = await judge(res);
+    if (verdict.kind === "signed-out") break;
+    if (verdict.kind === "sent") await idbDel(db, it.id);
+    else if (verdict.kind === "refused") await idbPut(db, { ...it, refused: verdict.message });
   }
+}
+
+async function flushOutbox() {
+  if (self.navigator.locks) await self.navigator.locks.request("schoolflow-outbox", send);
+  else await send();
   const clients = await self.clients.matchAll();
   clients.forEach((c) => c.postMessage("flush-outbox"));
 }
