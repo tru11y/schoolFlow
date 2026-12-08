@@ -15,7 +15,7 @@ const NAV: (NavItem & { permission?: Permission })[] = [
   { href: "/admin/collections", label: "Encaissements", icon: "compta", permission: "finance:write" },
   { href: "/cahier-de-texte", label: "Cahier de texte", icon: "logbook", permission: "homework:read" },
   { href: "/curriculum", label: "Programmes", icon: "curriculum", permission: "homework:read" },
-  { href: "/absences", label: "Absences", icon: "absences", permission: "attendance:read" },
+  { href: "/absences", label: "Présences", icon: "absences", permission: "attendance:read" },
   { href: "/admin/users", label: "Utilisateurs", icon: "users", permission: "user:manage" },
   { href: "/admin/trash", label: "Corbeille", icon: "trash", permission: "user:manage" },
   { href: "/admin/levels", label: "Niveaux", icon: "levels", permission: "user:manage" },

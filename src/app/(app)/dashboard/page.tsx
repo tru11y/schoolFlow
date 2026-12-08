@@ -230,7 +230,7 @@ function CourseList({ data }: { data: Awaited<ReturnType<typeof loadTeacherDay>>
 const TEACHER_SHORTCUTS = [
   { href: "/absences/take", label: "Faire l'appel" },
   { href: "/cahier-de-texte", label: "Cahier de texte" },
-  { href: "/absences", label: "Absences" },
+  { href: "/absences", label: "Présences" },
   { href: "/curriculum", label: "Programmes" },
 ];
 
@@ -357,7 +357,7 @@ async function StudentOverview({ principal }: { principal: Principal }) {
       />
       <Shortcuts
         items={[
-          { href: "/absences", label: "Mes absences" },
+          { href: "/absences", label: "Mes présences" },
           { href: "/cahier-de-texte", label: "Cahier de texte" },
         ]}
       />
@@ -423,7 +423,7 @@ async function ParentOverview({ principal }: { principal: Principal }) {
       <Shortcuts
         items={[
           { href: "/compta", label: "Paiements" },
-          { href: "/absences", label: "Absences" },
+          { href: "/absences", label: "Présences" },
           { href: "/cahier-de-texte", label: "Cahier de texte" },
         ]}
       />
