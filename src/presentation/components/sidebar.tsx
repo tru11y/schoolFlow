@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import {
   BookOpen,
   Calendar,
+  ClipboardList,
   CreditCard,
   Flag,
   GraduationCap,
@@ -30,6 +31,7 @@ const ICONS: Record<string, LucideIcon> = {
   competitors: Flag,
   students: GraduationCap,
   compta: CreditCard,
+  monthly: ClipboardList,
   logbook: BookOpen,
   curriculum: Library,
   absences: Hand,
