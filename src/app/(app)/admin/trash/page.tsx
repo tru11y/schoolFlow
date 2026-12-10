@@ -1,3 +1,4 @@
+import { SCHOOL_TZ } from "@/core/domain/attendance/policy";
 import { ROLE_LABELS } from "@/core/domain/rbac/user-management";
 import { tenantPrisma } from "@/infrastructure/db/tenant-prisma";
 import { requirePagePermission } from "@/presentation/auth/guards";
@@ -7,7 +8,7 @@ import { RestoreButton } from "./restore-button";
 
 export const metadata = { title: "Corbeille · SchoolFlow" };
 
-const fmt = new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium", timeZone: "Europe/Paris" });
+const fmt = new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium", timeZone: SCHOOL_TZ });
 const deleted = { deletedAt: { not: null } } as const;
 const take = 100;
 

@@ -1,6 +1,6 @@
 import { toMinutes } from "../students/timetable";
 
-export const SCHOOL_TZ = "Europe/Paris";
+export const SCHOOL_TZ = "Africa/Abidjan";
 
 export interface LocalParts {
   /** ISO weekday: 1 = Monday ... 7 = Sunday */

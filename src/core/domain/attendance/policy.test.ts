@@ -1,14 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { evaluateTiming, isOverdueSubmission, localParts, rollCallTime } from "./policy";
 
-// 2026-10-05 is a Monday. 10:30 Paris (CEST, UTC+2) = 08:30 UTC.
-const monday1030 = new Date("2026-10-05T08:30:00Z");
+// 2026-10-05 is a Monday. 10:30 in Abidjan (UTC+0, no summer time) = 10:30 UTC.
+const monday1030 = new Date("2026-10-05T10:30:00Z");
 const slot = (id: string, start: string, end: string, weekday = 1) => ({ id, weekday, startTime: start, endTime: end, subject: "Maths" });
 
 describe("localParts", () => {
   it("uses the school timezone, including across midnight", () => {
     expect(localParts(monday1030)).toEqual({ weekday: 1, minutes: 630, date: "2026-10-05" });
-    expect(localParts(new Date("2026-10-05T22:30:00Z"))).toMatchObject({ weekday: 2, date: "2026-10-06", minutes: 30 });
+    // Abidjan is UTC+0 all year: the day only changes at midnight UTC.
+    expect(localParts(new Date("2026-10-05T23:30:00Z"))).toMatchObject({ weekday: 1, date: "2026-10-05", minutes: 1410 });
+    expect(localParts(new Date("2026-10-06T00:30:00Z"))).toMatchObject({ weekday: 2, date: "2026-10-06", minutes: 30 });
+    // Another zone still crosses midnight earlier (Paris is UTC+2 in October).
+    expect(localParts(new Date("2026-10-05T22:30:00Z"), "Europe/Paris")).toMatchObject({ weekday: 2, date: "2026-10-06", minutes: 30 });
   });
 });
 

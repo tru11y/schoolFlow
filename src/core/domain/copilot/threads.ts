@@ -1,3 +1,4 @@
+import { SCHOOL_TZ } from "@/core/domain/attendance/policy";
 import { z } from "zod";
 
 export interface ThreadSummary {
@@ -29,7 +30,7 @@ function dayDiff(now: Date, then: Date, tz: string): number {
 }
 
 /** Threads grouped by age (Aujourd'hui, Hier, ...), most recent first, empty groups omitted. */
-export function groupThreadsByAge(threads: ThreadSummary[], now: Date, tz = "Europe/Paris"): { label: AgeGroup; threads: ThreadSummary[] }[] {
+export function groupThreadsByAge(threads: ThreadSummary[], now: Date, tz = SCHOOL_TZ): { label: AgeGroup; threads: ThreadSummary[] }[] {
   const buckets = new Map<AgeGroup, ThreadSummary[]>();
   for (const t of [...threads].sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime())) {
     const diff = dayDiff(now, t.updatedAt, tz);

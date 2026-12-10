@@ -1,3 +1,4 @@
+import { SCHOOL_TZ } from "@/core/domain/attendance/policy";
 import { periodLabel } from "@/core/domain/finance/billing";
 import { formatMoney } from "@/core/domain/finance/money";
 import { getSchoolCurrency } from "@/infrastructure/db/school";
@@ -7,7 +8,7 @@ import { Card, PageTitle } from "@/presentation/components/ui";
 
 export const metadata = { title: "Feuilles d'encaissement · SchoolFlow" };
 
-const fmt = new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Paris" });
+const fmt = new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium", timeStyle: "short", timeZone: SCHOOL_TZ });
 
 export default async function CollectionSheetsPage() {
   const principal = await requirePagePermission("finance:write");
