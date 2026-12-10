@@ -11,3 +11,6 @@ next-env.d.ts
 
 .vercel
 .env*
+
+# Keep the documented template (placeholders only) despite the rule above.
+!.env.example

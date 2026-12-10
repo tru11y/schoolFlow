@@ -10,7 +10,9 @@ export function ServiceWorkerRegister() {
     const onLoad = () => {
       navigator.serviceWorker.register("/sw.js").catch(() => {});
     };
-    window.addEventListener("load", onLoad);
+    // This effect usually runs after "load" has already fired.
+    if (document.readyState === "complete") onLoad();
+    else window.addEventListener("load", onLoad);
     return () => window.removeEventListener("load", onLoad);
   }, []);
   return null;

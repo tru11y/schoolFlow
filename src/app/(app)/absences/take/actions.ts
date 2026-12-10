@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { ForbiddenError } from "@/core/domain/errors";
+import { rollCallTime } from "@/core/domain/attendance/policy";
 import { secureAction } from "@/presentation/secure-action";
 import { text } from "../../students/schemas";
 import { resolveTiming } from "./timing";
@@ -13,6 +14,8 @@ type Status = (typeof STATUSES)[number];
 const input = z.object({
   level: text(20),
   records: z.array(z.object({ studentId: z.string().uuid(), status: z.enum(STATUSES) })).min(1).max(200),
+  /** Set only by the offline replay route: when the roll call was actually taken. */
+  capturedAt: z.coerce.date().optional(),
 });
 
 const idsWith = (records: { studentId: string; status: Status }[], status: Status) =>
@@ -39,6 +42,7 @@ export const takeAttendance = secureAction(
     auditMetadata: (i, data: TakeAttendanceResult | undefined) => ({
       sessionId: data?.sessionId,
       level: i.level,
+      capturedOfflineAt: i.capturedAt?.toISOString(),
       subject: data?.subject,
       slotId: data?.slotId,
       IS_LATE_SUBMISSION: data?.isOverdue,
@@ -58,8 +62,9 @@ export const takeAttendance = secureAction(
     });
     if (inClass !== ids.length) throw new ForbiddenError("attendance:foreign-student");
 
-    // Timing is always computed server-side, never taken from the client.
-    const now = new Date();
+    // Timing is computed server-side. Only a replayed offline roll call brings its own time, bounded and audited.
+    const now = rollCallTime(input.capturedAt, new Date());
+    if (!now) throw new ForbiddenError("attendance:stale-capture");
     const { timing, isOverdue, date } = await resolveTiming(db, principal, input.level, now);
     const slot = timing.slot;
 
@@ -74,6 +79,15 @@ export const takeAttendance = secureAction(
       offsetMinutes: timing.offsetMinutes,
       deletedAt: null,
     };
+
+    // An old offline copy must not overwrite a roll call made since.
+    if (input.capturedAt) {
+      const newer = await db.attendanceSession.findFirst({
+        where: { level: input.level, date, slotId: slot?.id ?? null, deletedAt: null, submittedAt: { gt: now } },
+        select: { id: true },
+      });
+      if (newer) throw new ForbiddenError("attendance:superseded");
+    }
 
     let session: { id: string };
     if (slot) {

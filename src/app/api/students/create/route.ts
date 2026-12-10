@@ -1,5 +1,5 @@
 import { createStudent } from "@/app/(app)/students/actions";
-import { replayRoute } from "@/core/application/replay-route";
+import { replayRoute } from "@/presentation/offline/replay-route";
 
 // Inscription élève rejouable hors-ligne. La clé d'idempotence empêche un doublon
 // au rejeu. Note : identifiant + mot de passe temporaire sont générés à la synchro

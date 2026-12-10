@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { evaluateTiming, isOverdueSubmission, localParts } from "./policy";
+import { evaluateTiming, isOverdueSubmission, localParts, rollCallTime } from "./policy";
 
 // 2026-10-05 is a Monday. 10:30 Paris (CEST, UTC+2) = 08:30 UTC.
 const monday1030 = new Date("2026-10-05T08:30:00Z");
@@ -41,5 +41,21 @@ describe("isOverdueSubmission", () => {
     expect(isOverdueSubmission("TEACHER", inSlot)).toBe(false);
     expect(isOverdueSubmission("SCHOOL_ADMIN", out)).toBe(false);
     expect(isOverdueSubmission("SUPER_ADMIN", out)).toBe(false);
+  });
+});
+
+describe("rollCallTime", () => {
+  const received = new Date("2026-12-08T10:00:00Z");
+  const at = (iso: string) => rollCallTime(new Date(iso), received)?.toISOString() ?? null;
+
+  it("dates an offline roll call when it was taken", () => {
+    expect(rollCallTime(undefined, received)).toEqual(received);
+    expect(at("2026-12-07T08:05:00Z")).toBe("2026-12-07T08:05:00.000Z");
+  });
+
+  it("refuses a time that is too old or in the future", () => {
+    expect(at("2026-11-30T08:00:00Z")).toBeNull();
+    expect(at("2026-12-08T11:00:00Z")).toBeNull();
+    expect(at("2026-12-08T10:02:00Z")).toBe(received.toISOString());
   });
 });
