@@ -33,6 +33,10 @@ model School {
   academicYear   String    @default("2026 - 2027")
   /// Short announcement shown on the login page (default message when empty).
   welcomeMessage String?
+  /// Letterhead of printed documents.
+  tagline        String?
+  address        String?
+  phone          String?
   createdAt      DateTime  @default(now())
   deletedAt      DateTime?
   users          User[]

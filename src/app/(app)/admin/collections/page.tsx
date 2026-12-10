@@ -1,10 +1,12 @@
-import { SCHOOL_TZ } from "@/core/domain/attendance/policy";
-import { periodLabel } from "@/core/domain/finance/billing";
+import { localParts, SCHOOL_TZ } from "@/core/domain/attendance/policy";
+import { periodLabel, periodOf } from "@/core/domain/finance/billing";
 import { formatMoney } from "@/core/domain/finance/money";
+import { listLevels } from "@/infrastructure/db/levels";
 import { getSchoolCurrency } from "@/infrastructure/db/school";
 import { tenantPrisma } from "@/infrastructure/db/tenant-prisma";
 import { requirePagePermission } from "@/presentation/auth/guards";
 import { Card, PageTitle } from "@/presentation/components/ui";
+import { CollectionPdfExport } from "./pdf-export";
 
 export const metadata = { title: "Feuilles d'encaissement · SchoolFlow" };
 
@@ -13,13 +15,14 @@ const fmt = new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium", timeStyle: "
 export default async function CollectionSheetsPage() {
   const principal = await requirePagePermission("finance:write");
   const db = tenantPrisma(principal);
-  const [sheets, currency] = await Promise.all([
+  const [sheets, currency, levels] = await Promise.all([
     db.collectionSheet.findMany({
       orderBy: { generatedAt: "desc" },
       take: 36,
       select: { id: true, period: true, generatedAt: true, rowCount: true, totalDueCents: true, totalPaidCents: true, totalRemainingCents: true },
     }),
     getSchoolCurrency(principal.schoolId),
+    listLevels(db),
   ]);
   const money = (c: number) => formatMoney(c, currency, "code");
 
@@ -27,8 +30,9 @@ export default async function CollectionSheetsPage() {
     <>
       <PageTitle
         title="Feuilles d'encaissement"
-        subtitle="Figées en fin de mois. Téléchargez le CSV pour encaisser manuellement."
+        subtitle="Imprimez la feuille PDF d'un mois, ou téléchargez le CSV figé en fin de mois."
       />
+      <CollectionPdfExport currentPeriod={periodOf(localParts(new Date()).date)} levels={levels.map((l) => l.name)} />
       <Card className="overflow-x-auto p-2 sm:p-4">
         <table className="w-full min-w-[640px] text-left text-sm">
           <caption className="sr-only">Feuilles d&apos;encaissement mensuelles</caption>

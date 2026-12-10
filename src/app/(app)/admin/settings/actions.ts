@@ -9,6 +9,9 @@ import { logoDataUrlSchema } from "@/core/domain/school/logo";
 import { prisma } from "@/infrastructure/db/prisma";
 import { secureAction } from "@/presentation/secure-action";
 
+/** Optional letterhead text: blank clears it, absent leaves it unchanged. */
+const letterheadLine = (max: number) => z.string().trim().max(max).transform((v) => v || null).optional();
+
 export const updateSchoolSettings = secureAction(
   {
     name: "SCHOOL_UPDATED",
@@ -45,6 +48,9 @@ export const updateSchoolProfile = secureAction(
       academicYear: z.string().trim().regex(/^\d{4} - \d{4}$/),
       welcomeMessage: welcomeMessageSchema.optional(),
       logoDataUrl: logoDataUrlSchema,
+      tagline: letterheadLine(120),
+      address: letterheadLine(160),
+      phone: letterheadLine(60),
     }),
     resourceId: (_i, data: { schoolId: string }) => data.schoolId,
     auditMetadata: (i) => ({ name: i.name, logo: i.logoDataUrl === undefined ? "unchanged" : i.logoDataUrl ? "set" : "removed" }),
@@ -55,7 +61,7 @@ export const updateSchoolProfile = secureAction(
 
     await prisma.school.update({
       where: { id: schoolId },
-      data: { name: input.name, academicYear: input.academicYear, ...(input.welcomeMessage === undefined ? {} : { welcomeMessage: input.welcomeMessage }), ...(input.logoDataUrl === undefined ? {} : { logoDataUrl: input.logoDataUrl }) },
+      data: { name: input.name, academicYear: input.academicYear, ...(input.welcomeMessage === undefined ? {} : { welcomeMessage: input.welcomeMessage }), ...(input.logoDataUrl === undefined ? {} : { logoDataUrl: input.logoDataUrl }), tagline: input.tagline, address: input.address, phone: input.phone },
     });
     revalidatePath("/", "layout");
     return { schoolId };
