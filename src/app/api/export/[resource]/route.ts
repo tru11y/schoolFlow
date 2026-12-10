@@ -4,6 +4,8 @@ import { buildCollectionSheet } from "@/infrastructure/billing/collection-sheet"
 import { formatMoney } from "@/core/domain/finance/money";
 import { ForbiddenError } from "@/core/domain/errors";
 import { financeStudentScope } from "@/core/application/finance/student-scope";
+import { loadReadableLevels } from "@/app/(app)/cahier-de-texte/scopes";
+import { listLevels } from "@/infrastructure/db/levels";
 import { toCsv } from "@/core/domain/export/csv";
 import { ROLES, type Permission, type Role } from "@/core/domain/rbac/role";
 import { ROLE_LABELS } from "@/core/domain/rbac/user-management";
@@ -35,6 +37,10 @@ const isPeriod = (v: string | undefined): v is string => /^\d{4}-\d{2}$/.test(v 
 const isRole = (v: string | undefined): v is Role => ROLES.some((r) => r === v);
 const severityOf = (m: unknown): string =>
   typeof m === "object" && m !== null && "severity" in m ? String((m as { severity: unknown }).severity) : "INFO";
+
+/** Classes this person may read: own class for students, children's for parents, assigned for teachers, all for admins. */
+const readableLevels = async (db: Db, principal: Principal) =>
+  loadReadableLevels(db, principal, (await listLevels(db)).map((l) => l.name));
 
 const RESOURCES: Record<string, Resource> = {
   students: {
@@ -148,10 +154,12 @@ const RESOURCES: Record<string, Resource> = {
   },
   attendance: {
     permission: "attendance:write",
-    async build(db, _principal, params) {
+    async build(db, principal, params) {
       const level = params.get("level") ?? undefined;
+      // A teacher exports only the roll calls they took or teach, as on the attendance page.
+      const own = principal.role === "TEACHER" ? { OR: [{ recorderId: principal.userId }, { teacherId: principal.userId }] } : {};
       const records = await db.attendanceRecord.findMany({
-        where: level ? { session: { level } } : {},
+        where: level || principal.role === "TEACHER" ? { session: { ...(level ? { level } : {}), ...own } } : {},
         orderBy: [{ date: "desc" }],
         include: {
           student: { select: { firstName: true, lastName: true } },
@@ -169,10 +177,11 @@ const RESOURCES: Record<string, Resource> = {
   },
   curriculum: {
     permission: "homework:read",
-    async build(db, _principal, params) {
+    async build(db, principal, params) {
       const level = params.get("level") ?? undefined;
+      const readable = await readableLevels(db, principal);
       const chapters = await db.curriculumChapter.findMany({
-        where: { deletedAt: null, ...(level ? { level } : {}) },
+        where: { deletedAt: null, level: level ? (readable.includes(level) ? level : { in: [] }) : { in: readable } },
         orderBy: [{ level: "asc" }, { subject: "asc" }, { position: "asc" }],
       });
       return {
@@ -254,11 +263,16 @@ const RESOURCES: Record<string, Resource> = {
   },
   logbook: {
     permission: "homework:read",
-    async build(db, _principal, params) {
+    async build(db, principal, params) {
       const level = params.get("level") ?? undefined;
       const subject = params.get("subject") ?? undefined;
+      const readable = await readableLevels(db, principal);
       const entries = await db.logbookEntry.findMany({
-        where: { deletedAt: null, ...(level ? { level } : {}), ...(subject ? { subject } : {}) },
+        where: {
+          deletedAt: null,
+          level: level ? (readable.includes(level) ? level : { in: [] }) : { in: readable },
+          ...(subject ? { subject } : {}),
+        },
         orderBy: [{ date: "desc" }, { startTime: "desc" }],
         include: { teacher: { select: { firstName: true, lastName: true } } },
       });
