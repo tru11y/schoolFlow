@@ -12,7 +12,7 @@ const readAsDataUrl = (file: File) =>
     reader.readAsDataURL(file);
   });
 
-export function ProfileForm({ name, academicYear, welcomeMessage, hasLogo }: { name: string; academicYear: string; welcomeMessage: string; hasLogo: boolean }) {
+export function ProfileForm({ name, academicYear, welcomeMessage, hasLogo, tagline, address, phone }: { name: string; academicYear: string; welcomeMessage: string; hasLogo: boolean; tagline: string; address: string; phone: string }) {
   const [pending, start] = useTransition();
   const [message, setMessage] = useState<string | null>(null);
   const [logo, setLogo] = useState<string | null | undefined>(undefined);
@@ -31,7 +31,7 @@ export function ProfileForm({ name, academicYear, welcomeMessage, hasLogo }: { n
     <form
       action={(fd) =>
         start(async () => {
-          const res = await updateSchoolProfile({ name: fd.get("name"), academicYear: fd.get("academicYear"), welcomeMessage: fd.get("welcomeMessage"), logoDataUrl: logo });
+          const res = await updateSchoolProfile({ name: fd.get("name"), academicYear: fd.get("academicYear"), welcomeMessage: fd.get("welcomeMessage"), logoDataUrl: logo, tagline: fd.get("tagline"), address: fd.get("address"), phone: fd.get("phone") });
           setMessage(res.ok ? "Établissement enregistré" : res.error.message);
           if (res.ok) setLogo(undefined);
         })
@@ -65,6 +65,33 @@ export function ProfileForm({ name, academicYear, welcomeMessage, hasLogo }: { n
           rows={2}
           maxLength={200}
           placeholder="Bienvenue sur votre espace d'accompagnement et de cours de renforcement."
+          className="rounded-2xl bg-canvas px-4 py-2.5 outline-none ring-1 ring-ink/15 focus-visible:ring-2 focus-visible:ring-accent"
+        />
+      </label>
+      <label className="grid gap-1 text-sm">Devise ou sous-titre
+        <input
+          name="tagline"
+          defaultValue={tagline}
+          maxLength={120}
+          placeholder="Soutien scolaire et excellence"
+          className="rounded-2xl bg-canvas px-4 py-2.5 outline-none ring-1 ring-ink/15 focus-visible:ring-2 focus-visible:ring-accent"
+        />
+      </label>
+      <label className="grid gap-1 text-sm">Adresse
+        <input
+          name="address"
+          defaultValue={address}
+          maxLength={160}
+          placeholder="Cocody, Abidjan"
+          className="rounded-2xl bg-canvas px-4 py-2.5 outline-none ring-1 ring-ink/15 focus-visible:ring-2 focus-visible:ring-accent"
+        />
+      </label>
+      <label className="grid gap-1 text-sm">Téléphone(s)
+        <input
+          name="phone"
+          defaultValue={phone}
+          maxLength={60}
+          placeholder="+225 07 00 00 00 00"
           className="rounded-2xl bg-canvas px-4 py-2.5 outline-none ring-1 ring-ink/15 focus-visible:ring-2 focus-visible:ring-accent"
         />
       </label>
