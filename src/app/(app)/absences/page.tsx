@@ -176,25 +176,54 @@ export default async function AbsencesPage({ searchParams }: { searchParams: Pro
     );
   }
 
-  const records =
-    principal.role === "STUDENT"
-      ? await db.attendanceRecord.findMany({ where: { studentId: principal.userId }, orderBy: { date: "desc" }, take: 30 })
-      : [];
+  // Records of a roll call that was later deleted no longer count.
+  const live = { OR: [{ sessionId: null }, { session: { deletedAt: null } }] };
+  const recent = (studentId: string) =>
+    db.attendanceRecord.findMany({
+      where: { studentId, ...live },
+      orderBy: { date: "desc" },
+      take: 30,
+      include: { session: { select: { subject: true } } },
+    });
+
+  // A parent sees the attendance of their own children only; a student sees their own.
+  let people: { id: string; name: string | null }[] = [];
+  if (principal.role === "STUDENT") people = [{ id: principal.userId, name: null }];
+  else if (principal.role === "PARENT") {
+    const links = await db.guardianLink.findMany({
+      where: { parentId: principal.userId },
+      select: { student: { select: { id: true, firstName: true, lastName: true } } },
+    });
+    people = links
+      .map((l) => ({ id: l.student.id, name: `${l.student.firstName} ${l.student.lastName}` }))
+      .sort((x, y) => (x.name ?? "").localeCompare(y.name ?? "", "fr"));
+  }
+  const groups = await Promise.all(people.map(async (p) => ({ ...p, records: await recent(p.id) })));
+  const isParent = principal.role === "PARENT";
 
   return (
     <>
-      <PageTitle title="Mes présences" />
-      <Card>
-        <ul className="grid gap-2">
-          {records.map((r) => (
-            <li key={r.id} className="flex items-center justify-between rounded-2xl bg-canvas px-4 py-3">
-              <span className="tabular-nums">{r.date.toLocaleDateString("fr-FR")}</span>
-              <Badge tone={TONES[r.status]}>{LABELS[r.status]}</Badge>
-            </li>
-          ))}
-          {records.length === 0 ? <li className="text-ink/70">Aucun enregistrement.</li> : null}
-        </ul>
-      </Card>
+      <PageTitle title={isParent ? "Présences de vos enfants" : "Mes présences"} />
+      {isParent && groups.length === 0 ? (
+        <Card>
+          <p className="text-ink/70">Aucun enfant rattaché à votre compte.</p>
+        </Card>
+      ) : null}
+      {groups.map((g) => (
+        <Card key={g.id} className="mb-4">
+          {g.name ? <h2 className="mb-3 text-lg font-semibold">{g.name}</h2> : null}
+          <ul className="grid gap-2">
+            {g.records.map((r) => (
+              <li key={r.id} className="flex items-center justify-between gap-3 rounded-2xl bg-canvas px-4 py-3">
+                <span className="tabular-nums">{r.date.toLocaleDateString("fr-FR")}</span>
+                {r.session?.subject ? <span className="flex-1 truncate text-sm text-ink/70">{r.session.subject}</span> : null}
+                <Badge tone={TONES[r.status]}>{LABELS[r.status]}</Badge>
+              </li>
+            ))}
+            {g.records.length === 0 ? <li className="text-ink/70">Aucun enregistrement.</li> : null}
+          </ul>
+        </Card>
+      ))}
     </>
   );
 }
