@@ -51,14 +51,16 @@ function columnsFor(o: SheetOptions, contentWidth: number): Column[] {
     : [];
   const flex: (Column & { weight: number })[] = [
     { title: "Nom et prénom", width: 0, weight: 1.35, text: (s) => [s.name] },
-    { title: "Matières", width: 0, weight: 1.15, text: (s) => [s.subjects.join(", ")] },
-    {
+  ];
+  if (o.subjects) flex.push({ title: "Matières", width: 0, weight: 1.15, text: (s) => [s.subjects.join(", ")] });
+  if (o.parent || o.phone) {
+    flex.push({
       title: "Contact parent",
       width: 0,
       weight: 1.25,
-      text: (s) => [s.parentName, o.phone ? s.parentPhone : ""],
-    },
-  ];
+      text: (s) => [o.parent ? s.parentName : "", o.phone ? s.parentPhone : ""],
+    });
+  }
   const notes: (Column & { weight: number })[] = o.notes ? [{ title: "Notes", width: 0, weight: 1 }] : [];
 
   const used = 20 + [...fixed, ...payment].reduce((sum, c) => sum + c.width, 0);
@@ -127,6 +129,7 @@ export async function buildMonthlySheetPdf(sheet: MonthlySheet, options: SheetOp
   };
 
   const sectionHeader = (section: SheetSection) => {
+    const tutors = options.tutors ? `Enseignant(s) : ${section.tutors.join(", ") || "à renseigner"}` : "";
     text(sheet.schoolName, MARGIN, y - 14, 14, bold);
     const right = safe(month);
     text(right, width - MARGIN - bold.widthOfTextAtSize(right, 13), y - 14, 13, bold);
@@ -137,7 +140,7 @@ export async function buildMonthlySheetPdf(sheet: MonthlySheet, options: SheetOp
     const total = `Inscrits : ${count} élève${count > 1 ? "s" : ""}`;
     text(total, width - MARGIN - bold.widthOfTextAtSize(safe(total), 10), y, 10, bold);
     y -= 14;
-    for (const line of wrap(`Enseignant(s) : ${section.tutors.join(", ") || "à renseigner"}`, font, 9, contentWidth)) {
+    for (const line of wrap(tutors, font, 9, contentWidth)) {
       text(line, MARGIN, y, 9);
       y -= 11;
     }

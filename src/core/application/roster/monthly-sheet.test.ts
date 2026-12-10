@@ -48,11 +48,16 @@ describe("monthly level sheet", () => {
 
   it("parses options and months, and builds a safe file name", () => {
     expect(parseOptions(new URLSearchParams())).toEqual(DEFAULT_OPTIONS);
-    const custom = { sessions: "boxes", payment: false, phone: false, notes: true } as const;
+    const custom = { sessions: "boxes", subjects: true, tutors: true, payment: false, parent: false, phone: false, notes: true } as const;
     expect(parseOptions(new URLSearchParams(optionParams(custom)))).toEqual(custom);
     expect(isMonth("2026-13")).toBe(false);
     expect(sheetFileName('3ème "A"', "2026-12")).toBe("Fiche_Mensuelle_3eme_A_2026-12.pdf");
     expect(sheetFileName(null, "2026-12")).toBe("Fiche_Mensuelle_Tous_Niveaux_2026-12.pdf");
+  });
+
+  it("hides subjects and teachers unless asked for", () => {
+    expect(parseOptions(new URLSearchParams())).toMatchObject({ subjects: false, tutors: false, parent: true });
+    expect(parseOptions(new URLSearchParams("subjects=1&tutors=1&parent=0"))).toMatchObject({ subjects: true, tutors: true, parent: false });
   });
 
   it("starts each level on a new page and paginates long rosters", async () => {

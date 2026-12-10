@@ -7,12 +7,15 @@ export type SessionMode = (typeof SESSION_MODES)[number];
 
 export interface SheetOptions {
   sessions: SessionMode;
+  subjects: boolean;
+  tutors: boolean;
   payment: boolean;
+  parent: boolean;
   phone: boolean;
   notes: boolean;
 }
 
-export const DEFAULT_OPTIONS: SheetOptions = { sessions: "weeks", payment: true, phone: true, notes: false };
+export const DEFAULT_OPTIONS: SheetOptions = { sessions: "weeks", subjects: false, tutors: false, payment: true, parent: true, phone: true, notes: false };
 
 export interface SheetStudent {
   id: string;
@@ -50,16 +53,32 @@ export function monthLabel(period: string): string {
 
 export function parseOptions(params: URLSearchParams): SheetOptions {
   const sessions = SESSION_MODES.find((m) => m === params.get("sessions")) ?? DEFAULT_OPTIONS.sessions;
-  const flag = (key: "payment" | "phone" | "notes") => {
+  const flag = (key: Exclude<keyof SheetOptions, "sessions">) => {
     const v = params.get(key);
     return v === null ? DEFAULT_OPTIONS[key] : v === "1";
   };
-  return { sessions, payment: flag("payment"), phone: flag("phone"), notes: flag("notes") };
+  return {
+    sessions,
+    subjects: flag("subjects"),
+    tutors: flag("tutors"),
+    payment: flag("payment"),
+    parent: flag("parent"),
+    phone: flag("phone"),
+    notes: flag("notes"),
+  };
 }
 
 export function optionParams(o: SheetOptions): Record<string, string> {
   const bit = (b: boolean) => (b ? "1" : "0");
-  return { sessions: o.sessions, payment: bit(o.payment), phone: bit(o.phone), notes: bit(o.notes) };
+  return {
+    sessions: o.sessions,
+    subjects: bit(o.subjects),
+    tutors: bit(o.tutors),
+    payment: bit(o.payment),
+    parent: bit(o.parent),
+    phone: bit(o.phone),
+    notes: bit(o.notes),
+  };
 }
 
 /** Headings of the tick boxes for the sessions of the month. */
