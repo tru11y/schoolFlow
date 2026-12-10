@@ -14,7 +14,10 @@ import {
 
 const SESSION_LABELS: Record<SessionMode, string> = { weeks: "4 semaines (S1–S4)", boxes: "12 séances", none: "Aucune" };
 const TOGGLES = [
+  { key: "subjects", label: "Matières" },
+  { key: "tutors", label: "Enseignant(s)" },
   { key: "payment", label: "Paiement et solde" },
+  { key: "parent", label: "Nom du parent" },
   { key: "phone", label: "Téléphone parent" },
   { key: "notes", label: "Notes" },
 ] as const;
@@ -88,15 +91,15 @@ export function SheetPreview({ sheet, level }: { sheet: MonthlySheet; level: str
                 Inscrits : {section.students.length} élève{section.students.length > 1 ? "s" : ""}
               </p>
             </div>
-            <p className="mb-3 text-sm">Enseignant(s) : {section.tutors.join(", ") || "à renseigner"}</p>
+            {options.tutors ? <p className="text-sm">Enseignant(s) : {section.tutors.join(", ") || "à renseigner"}</p> : null}
 
-            <table className="w-full min-w-[640px] border-collapse text-left text-xs">
+            <table className="mt-3 w-full min-w-[640px] border-collapse text-left text-xs">
               <thead className="bg-neutral-100">
                 <tr>
                   <th scope="col" className={CELL}>#</th>
                   <th scope="col" className={CELL}>Nom et prénom</th>
-                  <th scope="col" className={CELL}>Matières</th>
-                  <th scope="col" className={CELL}>Contact parent</th>
+                  {options.subjects ? <th scope="col" className={CELL}>Matières</th> : null}
+                  {options.parent || options.phone ? <th scope="col" className={CELL}>Contact parent</th> : null}
                   {sessions.map((s) => <th key={s} scope="col" className={`${CELL} text-center`}>{s}</th>)}
                   {options.payment ? (
                     <>
@@ -112,11 +115,13 @@ export function SheetPreview({ sheet, level }: { sheet: MonthlySheet; level: str
                   <tr key={student?.id ?? `blank-${i}`} className="h-9">
                     <td className={`${CELL} text-center`}>{i + 1}</td>
                     <td className={`${CELL} font-medium`}>{student?.name}</td>
-                    <td className={CELL}>{student?.subjects.join(", ")}</td>
-                    <td className={CELL}>
-                      {student?.parentName}
-                      {options.phone && student?.parentPhone ? <span className="block whitespace-nowrap">{student.parentPhone}</span> : null}
-                    </td>
+                    {options.subjects ? <td className={CELL}>{student?.subjects.join(", ")}</td> : null}
+                    {options.parent || options.phone ? (
+                      <td className={CELL}>
+                        {options.parent ? student?.parentName : null}
+                        {options.phone && student?.parentPhone ? <span className="block whitespace-nowrap">{student.parentPhone}</span> : null}
+                      </td>
+                    ) : null}
                     {sessions.map((s) => <td key={s} className={CELL}><Box /></td>)}
                     {options.payment ? (
                       <>
