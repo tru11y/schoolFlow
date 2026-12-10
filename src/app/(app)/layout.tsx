@@ -11,6 +11,7 @@ const NAV: (NavItem & { permission?: Permission })[] = [
   { href: "/ai-assistant", label: "Copilote IA", icon: "copilot", permission: "copilot:use" },
   { href: "/ai-assistant/competitors", label: "Concurrents / Benchmark", icon: "competitors", permission: "copilot:use" },
   { href: "/students", label: "Élèves", icon: "students", permission: "user:manage" },
+  { href: "/admin/monthly-sheet", label: "Fiche mensuelle", icon: "monthly", permission: "user:manage" },
   { href: "/compta", label: "Comptabilité", icon: "compta", permission: "finance:read" },
   { href: "/admin/collections", label: "Encaissements", icon: "compta", permission: "finance:write" },
   { href: "/cahier-de-texte", label: "Cahier de texte", icon: "logbook", permission: "homework:read" },

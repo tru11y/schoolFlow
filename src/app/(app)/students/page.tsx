@@ -79,6 +79,13 @@ export default async function StudentsPage({
             </form>
           ) : null}
           <Link
+            href={level ? `/admin/monthly-sheet?${new URLSearchParams({ level })}` : "/admin/monthly-sheet"}
+            className="inline-flex min-h-11 items-center gap-2 rounded-2xl bg-surface px-5 py-3 text-sm font-medium outline-none ring-1 ring-ink/15 transition hover:bg-raised focus-visible:ring-2 focus-visible:ring-accent active:scale-95"
+          >
+            <span aria-hidden>🖨️</span>
+            Fiche mensuelle par niveau
+          </Link>
+          <Link
             href="/students/new"
             className="rounded-2xl bg-accent px-5 py-3 font-medium text-canvas outline-none transition focus-visible:ring-2 focus-visible:ring-ink active:scale-95"
           >
