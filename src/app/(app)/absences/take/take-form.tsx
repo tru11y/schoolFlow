@@ -2,6 +2,7 @@
 
 import { motion } from "framer-motion";
 import { useState, useTransition } from "react";
+import { recapByStatus, type RecapGroup } from "@/core/domain/attendance/recap";
 import { runOrQueue } from "@/presentation/offline/outbox";
 import { takeAttendance } from "./actions";
 
@@ -33,22 +34,29 @@ export function TakeForm({ level, timing, students, today }: Props) {
   const [done, setDone] = useState<string | null>(null);
   const [logbookHref, setLogbookHref] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // The names as they were submitted, shown on request once the roll call is saved.
+  const [recap, setRecap] = useState<RecapGroup[] | null>(null);
+  const [showNames, setShowNames] = useState(false);
 
   const count = (status: Status) => Object.values(values).filter((v) => v === status).length;
   const set = (id: string, status: Status) => {
     setDone(null);
+    setRecap(null);
+    setShowNames(false);
     setValues((v) => ({ ...v, [id]: status }));
   };
 
   const submit = () =>
     start(async () => {
       setError(null);
+      setShowNames(false);
       const payload = { level, records: Object.entries(values).map(([studentId, status]) => ({ studentId, status })) };
 
       const out = await runOrQueue("/api/attendance/take", payload, () => takeAttendance(payload));
       if (out.queued) {
         setLogbookHref(null);
         setDone("Appel enregistré hors-ligne — synchronisé au retour du réseau");
+        setRecap(recapByStatus(students, values));
         return;
       }
       const res = out.res;
@@ -56,8 +64,10 @@ export function TakeForm({ level, timing, students, today }: Props) {
         const p = new URLSearchParams({ new: "1", level, subject: res.data.subject, date: today, ...(res.data.slotId ? { slot: res.data.slotId } : {}) });
         setLogbookHref(`/cahier-de-texte?${p}`);
       }
-      if (res.ok) setDone(res.data.isOverdue ? "Appel enregistré (signalé hors créneau)" : "Appel enregistré");
-      else setError(res.error.message);
+      if (res.ok) {
+        setDone(res.data.isOverdue ? "Appel enregistré (signalé hors créneau)" : "Appel enregistré");
+        setRecap(recapByStatus(students, values));
+      } else setError(res.error.message);
     });
 
   return (
@@ -130,6 +140,36 @@ export function TakeForm({ level, timing, students, today }: Props) {
       >
         {pending ? "Enregistrement…" : done ? `✓ ${done}` : "Valider l'appel"}
       </motion.button>
+
+      {done && recap ? (
+        <div>
+          <button
+            type="button"
+            aria-expanded={showNames}
+            aria-controls="roll-call-names"
+            onClick={() => setShowNames((v) => !v)}
+            className="min-h-12 w-full rounded-2xl bg-raised px-5 font-medium outline-none transition hover:bg-canvas focus-visible:ring-2 focus-visible:ring-accent active:scale-95"
+          >
+            {showNames ? "Masquer les noms" : "Afficher les noms"}
+          </button>
+          {showNames ? (
+            <div id="roll-call-names" className="mt-3 grid gap-3">
+              {recap.map((g) => {
+                const o = OPTIONS.find((x) => x.value === g.status)!;
+                return (
+                  <section key={g.status} className="rounded-2xl bg-canvas p-3">
+                    <h3 className="mb-1 text-sm font-semibold">
+                      <span aria-hidden className="mr-1">{o.icon}</span>
+                      {o.label} ({g.names.length})
+                    </h3>
+                    <p className="break-words text-sm text-ink/80">{g.names.join(", ")}</p>
+                  </section>
+                );
+              })}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
 
       {done && logbookHref ? (
         <a
