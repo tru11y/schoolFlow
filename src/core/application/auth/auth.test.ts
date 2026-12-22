@@ -46,6 +46,9 @@ function fakeSessionRepo(): SessionRepository & { rows: Map<string, SessionView>
     async revokeAllForUser(userId: string, at: Date) {
       rows.forEach((r) => { if (r.userId === userId && !r.revokedAt) r.revokedAt = at; });
     },
+    async revokeAllExcept(userId: string, keepId: string, at: Date) {
+      rows.forEach((r) => { if (r.userId === userId && !r.revokedAt && r.id !== keepId) r.revokedAt = at; });
+    },
   };
   return repo;
 }
@@ -56,7 +59,7 @@ function setup(max = 3) {
   const repo = fakeSessionRepo();
   const sessions = new SessionService(repo, new Sha256TokenCodec());
   const login = new LoginUseCase(
-    { findActiveByEmail: async (e) => (e === "t@x.fr" ? user : null), updatePasswordHash: async () => {} },
+    { findActiveByEmail: async (e) => (e === "t@x.fr" ? user : null), findActiveById: async () => user, updatePasswordHash: async () => {} },
     hasher,
     sessions,
     { perAccount: new MemoryRateLimiter(max, 60_000), perIp: new MemoryRateLimiter(100, 60_000) },

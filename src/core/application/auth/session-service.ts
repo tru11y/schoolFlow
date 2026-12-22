@@ -51,4 +51,9 @@ export class SessionService {
   async revokeAll(userId: string): Promise<void> {
     await this.sessions.revokeAllForUser(userId, this.now());
   }
+
+  /** Signs out every other device, keeping the one making the request. */
+  async revokeOthers(userId: string, keepSessionId: string): Promise<void> {
+    await this.sessions.revokeAllExcept(userId, keepSessionId, this.now());
+  }
 }

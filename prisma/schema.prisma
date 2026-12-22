@@ -558,3 +558,14 @@ model CollectionSheet {
   @@index([schoolId, generatedAt])
   @@map("collection_sheets")
 }
+
+/// One row per sign-in (or password-change) attempt, so rate limits hold across serverless instances.
+model LoginAttempt {
+  id  BigInt   @id @default(autoincrement())
+  key String
+  at  DateTime @default(now())
+
+  @@index([key, at])
+  @@index([at])
+  @@map("login_attempts")
+}
