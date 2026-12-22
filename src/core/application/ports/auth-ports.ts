@@ -17,6 +17,7 @@ export interface AuthUser {
 
 export interface UserRepository {
   findActiveByEmail(email: string): Promise<AuthUser | null>;
+  findActiveById(userId: string): Promise<AuthUser | null>;
   updatePasswordHash(userId: string, passwordHash: string): Promise<void>;
 }
 
@@ -46,6 +47,8 @@ export interface SessionRepository {
   /** Keeps the `keep` most recent active sessions of the user, revokes the rest; returns how many remain active. */
   revokeOldestActive(userId: string, keep: number, now: Date): Promise<number>;
   revokeAllForUser(userId: string, at: Date): Promise<void>;
+  /** Revokes every active session of the user except `keepSessionId`. */
+  revokeAllExcept(userId: string, keepSessionId: string, at: Date): Promise<void>;
 }
 
 export interface TokenCodec {

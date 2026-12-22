@@ -13,6 +13,14 @@ export class PrismaUserRepository implements UserRepository {
     return user ? { ...user, role: user.role as Role } : null;
   }
 
+  async findActiveById(userId: string): Promise<AuthUser | null> {
+    const user = await prisma.user.findFirst({
+      where: { id: userId, deletedAt: null, isActive: true },
+      select: { id: true, schoolId: true, role: true, passwordHash: true },
+    });
+    return user ? { ...user, role: user.role as Role } : null;
+  }
+
   async updatePasswordHash(userId: string, passwordHash: string): Promise<void> {
     await prisma.user.update({ where: { id: userId }, data: { passwordHash } });
   }
@@ -57,5 +65,12 @@ export class PrismaSessionRepository implements SessionRepository {
 
   async revokeAllForUser(userId: string, at: Date): Promise<void> {
     await prisma.session.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: at } });
+  }
+
+  async revokeAllExcept(userId: string, keepSessionId: string, at: Date): Promise<void> {
+    await prisma.session.updateMany({
+      where: { userId, revokedAt: null, id: { not: keepSessionId } },
+      data: { revokedAt: at },
+    });
   }
 }
