@@ -12,7 +12,7 @@ import { env } from "@/infrastructure/env/env";
 function build() {
   const e = env();
   const windowMs = e.AUTH_LOGIN_WINDOW_SEC * 1000;
-  const audit = new AuditService(new PrismaAuditRepository(), (err) => console.error("audit failure", err));
+  const audit = new AuditService(new PrismaAuditRepository(), (err, lost) => console.error("AUDIT ENTRY LOST", JSON.stringify(lost), err));
   const hasher = new Argon2Hasher();
   const users = new PrismaUserRepository();
   const sessions = new SessionService(new PrismaSessionRepository(), new Sha256TokenCodec());
