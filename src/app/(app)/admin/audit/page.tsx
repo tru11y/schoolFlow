@@ -1,4 +1,5 @@
 import { prisma } from "@/infrastructure/db/prisma";
+import { actorNames } from "@/infrastructure/audit/actor-names";
 import { PrismaAuditRepository } from "@/infrastructure/audit/prisma-audit-repository";
 import { requirePagePermission } from "@/presentation/auth/guards";
 import { Badge, Card, PageTitle } from "@/presentation/components/ui";
@@ -29,6 +30,7 @@ export default async function AuditPage() {
     prisma.auditLog.findMany({ where, orderBy: { seq: "desc" }, take: 100 }),
     new PrismaAuditRepository().verifyChain(),
   ]);
+  const names = await actorNames(logs.map((l) => l.actorId));
 
   return (
     <>
@@ -42,12 +44,13 @@ export default async function AuditPage() {
         </Badge>
       </div>
       <Card className="overflow-x-auto p-2 sm:p-4">
-        <table className="w-full min-w-[900px] text-left text-sm">
+        <table className="w-full min-w-[1000px] text-left text-sm">
           <caption className="sr-only">Dernières entrées du journal d&apos;audit</caption>
           <thead className="text-ink/70">
             <tr>
               <th scope="col" className="px-4 py-3 font-medium">Date</th>
               <th scope="col" className="px-4 py-3 font-medium">Action</th>
+              <th scope="col" className="px-4 py-3 font-medium">Auteur</th>
               <th scope="col" className="px-4 py-3 font-medium">Rôle</th>
               <th scope="col" className="px-4 py-3 font-medium">Ressource</th>
               <th scope="col" className="px-4 py-3 font-medium">Détails</th>
@@ -61,6 +64,7 @@ export default async function AuditPage() {
               <tr key={l.id} className="border-t border-ink/10">
                 <td className="px-4 py-3 tabular-nums">{l.createdAt.toLocaleString("fr-FR")}</td>
                 <td className="px-4 py-3 font-mono text-xs">{l.action}</td>
+                <td className="px-4 py-3">{(l.actorId && names.get(l.actorId)) || "—"}</td>
                 <td className="px-4 py-3">{l.actorRole ?? "—"}</td>
                 <td className="px-4 py-3">{l.resource}</td>
                 <td className="px-4 py-3 text-xs">{detailsOf(l.metadata) ?? "—"}</td>
@@ -72,7 +76,7 @@ export default async function AuditPage() {
               </tr>
             ))}
             {logs.length === 0 ? (
-              <tr><td colSpan={8} className="px-4 py-8 text-center text-ink/70">Aucune entrée.</td></tr>
+              <tr><td colSpan={9} className="px-4 py-8 text-center text-ink/70">Aucune entrée.</td></tr>
             ) : null}
           </tbody>
         </table>

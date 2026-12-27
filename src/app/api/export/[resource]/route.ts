@@ -12,6 +12,7 @@ import { ROLE_LABELS } from "@/core/domain/rbac/user-management";
 import { ENROLLMENT_STATUSES, STATUS_LABELS, type EnrollmentStatusValue } from "@/core/domain/students/student";
 import { feeFilterClauses, parseFeeFilter } from "@/app/(app)/students/fee-filter";
 import { WEEKDAY_LABELS } from "@/core/domain/timetable/import";
+import { actorNames } from "@/infrastructure/audit/actor-names";
 import { prisma } from "@/infrastructure/db/prisma";
 import { getSchoolCurrency } from "@/infrastructure/db/school";
 import { tenantPrisma } from "@/infrastructure/db/tenant-prisma";
@@ -262,10 +263,11 @@ const RESOURCES: Record<string, Resource> = {
         orderBy: { seq: "desc" },
         take: 5000,
       });
+      const names = await actorNames(logs.map((l) => l.actorId));
       return {
-        headers: ["Date", "Action", "Rôle", "Ressource", "ID ressource", "Résultat", "Sévérité", "IP"],
+        headers: ["Date", "Action", "Auteur", "Rôle", "Ressource", "ID ressource", "Résultat", "Sévérité", "IP"],
         rows: logs.map((l) => [
-          l.createdAt.toISOString(), l.action, l.actorRole ?? "", l.resource, l.resourceId ?? "",
+          l.createdAt.toISOString(), l.action, (l.actorId && names.get(l.actorId)) || "", l.actorRole ?? "", l.resource, l.resourceId ?? "",
           l.outcome, severityOf(l.metadata), l.ip ?? "",
         ]),
       };

@@ -53,7 +53,7 @@ export default async function StudentPage({ params }: { params: Promise<{ id: st
       attendances: { orderBy: { date: "desc" }, take: 30 },
       enrollments: { include: { course: true } },
       invoices: showFinance ? { where: { deletedAt: null, carriedToInvoiceId: null }, orderBy: { dueDate: "asc" } } : false,
-      payments: { where: { deletedAt: null }, orderBy: { paidAt: "desc" }, take: 10 },
+      payments: { where: { deletedAt: null }, orderBy: { paidAt: "desc" }, take: 10, include: { recordedBy: { select: { firstName: true, lastName: true } } } },
     },
   });
   if (!student) notFound();
@@ -246,7 +246,10 @@ export default async function StudentPage({ params }: { params: Promise<{ id: st
                 <ul className="grid gap-2">
                   {student.payments.map((p) => (
                     <li key={p.id} className="flex items-center justify-between gap-2 rounded-2xl bg-canvas px-4 py-2.5 text-sm">
-                      <span>{p.paidAt.toLocaleDateString("fr-FR")} · {formatMoney(p.amountCents, currency)}</span>
+                      <span>
+                        {p.paidAt.toLocaleDateString("fr-FR")} · {formatMoney(p.amountCents, currency)}
+                        <span className="block text-xs text-ink/60">Enregistré par {p.recordedBy.firstName} {p.recordedBy.lastName}</span>
+                      </span>
                       <span className="flex items-center gap-1">
                         <a href={`/compta/receipt/${p.id}`} className="rounded-2xl bg-sky/15 px-3 py-1.5 text-sky outline-none focus-visible:ring-2 focus-visible:ring-accent">
                           Reçu PDF
