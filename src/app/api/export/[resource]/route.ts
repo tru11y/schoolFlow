@@ -44,11 +44,8 @@ const severityOf = (m: unknown): string =>
 const readableLevels = async (db: Db, principal: Principal) =>
   loadReadableLevels(db, principal, (await listLevels(db)).map((l) => l.name));
 
-/** Amount as a real number in major units (decimal comma, so a French Excel reads it as a number). */
-const amountCell = (cents: number, currency: keyof typeof CURRENCIES): number | string => {
-  const { exponent } = CURRENCIES[currency];
-  return exponent === 0 ? cents : (cents / 10 ** exponent).toFixed(exponent).replace(".", ",");
-};
+/** Amount as a real number in major units; toCsv writes numbers with a decimal comma. */
+const amountCell = (cents: number, currency: keyof typeof CURRENCIES): number => cents / 10 ** CURRENCIES[currency].exponent;
 
 const RESOURCES: Record<string, Resource> = {
   students: {
@@ -142,7 +139,7 @@ const RESOURCES: Record<string, Resource> = {
         where: { deletedAt: null },
         orderBy: { paidAt: "desc" },
         include: {
-          student: { select: { firstName: true, lastName: true, profile: { select: { level: true, monthlyFeeCents: true } } } },
+          student: { select: { firstName: true, lastName: true, profile: { select: { level: true } } } },
           recordedBy: { select: { firstName: true, lastName: true } },
         },
       });
@@ -152,12 +149,12 @@ const RESOURCES: Record<string, Resource> = {
           (!level || p.student.profile?.level === level),
       );
       return {
-        headers: ["Date", "Élève", "Niveau", "Mois", "Type", "Description", "Mode", `Montant (${currency})`, "Référence", "Tarif perso", "Enregistré par"],
+        headers: ["Date", "Élève", "Niveau", "Mois", "Type", "Description", "Mode", `Montant (${currency})`, "Référence", "Montant perso", "Enregistré par"],
         rows: filtered.map((p) => [
           localParts(p.paidAt).date, `${p.student.lastName} ${p.student.firstName}`, p.student.profile?.level ?? "",
           p.period ?? periodOf(localParts(p.paidAt).date), p.kind === "OTHER" ? "Autre frais" : "Scolarité", p.description,
           METHOD[p.method], amountCell(p.amountCents, currency), p.reference ?? p.id,
-          p.student.profile?.monthlyFeeCents != null ? "Oui" : "Non",
+          p.customAmount ? "Oui" : "Non",
           `${p.recordedBy.firstName} ${p.recordedBy.lastName}`,
         ]),
       };

@@ -121,6 +121,8 @@ export interface NewPayment {
   period?: string;
   /** TUITION only: the amount becomes the student's monthly fee, and the unpaid invoice of `period` is re-priced to it. */
   setMonthlyFee?: boolean;
+  /** Recorded as a custom-amount payment; shown as such in the payment list and export. */
+  customAmount?: boolean;
 }
 
 export interface RecordedPayment {
@@ -211,6 +213,7 @@ export function recordStudentPayment(input: NewPayment, now: Date = new Date()):
     await tx.payment.create({
       data: {
         id: requestId, schoolId, studentId, kind, amountCents, method: input.method, description: input.description,
+        customAmount: input.customAmount ?? false,
         reference: input.reference, paidAt: now,
         period: kind === "OTHER" ? null : (input.period ?? period),
         recordedById: input.recordedById, allocations,

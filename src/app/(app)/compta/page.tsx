@@ -84,7 +84,7 @@ export default async function ComptaPage({ searchParams }: { searchParams: Promi
       where: { deletedAt: null, ...scopeWhere },
       orderBy: { paidAt: "desc" },
       take: 500,
-      include: { student: { select: { firstName: true, lastName: true, profile: { select: { level: true, monthlyFeeCents: true } } } } },
+      include: { student: { select: { firstName: true, lastName: true, profile: { select: { level: true } } } } },
     }),
     db.payment.aggregate({ _sum: { amountCents: true }, where: { deletedAt: null, ...scopeWhere, paidAt: { gte: monthStart } } }),
     canWrite ? loadPayerSummaries(db, currency) : Promise.resolve([]),
@@ -412,7 +412,7 @@ export default async function ComptaPage({ searchParams }: { searchParams: Promi
                     <div className="min-w-0">
                       <p className="font-medium">
                         {p.student.firstName} {p.student.lastName}
-                        {p.student.profile?.monthlyFeeCents != null ? <> <Badge tone="info">Tarif perso</Badge></> : null}
+                        {p.customAmount ? <> <Badge tone="info">Montant perso</Badge></> : null}
                       </p>
                       <p className="truncate text-xs text-ink/70">{p.student.profile?.level ?? "—"} · {p.description}</p>
                     </div>
@@ -463,7 +463,7 @@ export default async function ComptaPage({ searchParams }: { searchParams: Promi
                     <td className="px-4 py-3 tabular-nums">{p.paidAt.toLocaleDateString("fr-FR")}</td>
                     <td className="px-4 py-3">
                       {p.student.firstName} {p.student.lastName}
-                      {p.student.profile?.monthlyFeeCents != null ? <> <Badge tone="info">Tarif perso</Badge></> : null}
+                      {p.customAmount ? <> <Badge tone="info">Montant perso</Badge></> : null}
                     </td>
                     <td className="px-4 py-3">{p.student.profile?.level ?? "—"}</td>
                     <td className="px-4 py-3">{p.description}</td>

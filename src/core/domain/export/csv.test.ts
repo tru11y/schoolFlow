@@ -15,6 +15,7 @@ describe("toCsv", () => {
   it("renders dates as ISO day and empty for null/undefined", () => {
     expect(toCsv(["A"], [[new Date("2026-01-02T10:00:00Z")]])).toContain("2026-01-02");
     expect(toCsv(["A"], [[null, undefined]])).toContain("\r\n;\r\n");
+    expect(toCsv(["A"], [[1250.5, -5000]])).toContain("1250,5;-5000");
   });
 
   it("neutralizes formula-injection cells", () => {

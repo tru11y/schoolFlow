@@ -1,0 +1,1 @@
+ALTER TABLE "payments" ADD COLUMN "customAmount" BOOLEAN NOT NULL DEFAULT false;
