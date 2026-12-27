@@ -24,7 +24,7 @@ export function GenerateInvoices({ month, currency }: { month: string; currency:
           `${created} facture(s) créée(s).`,
           `${alreadyBilled} élève(s) déjà facturé(s) ce mois-ci.`,
           ...(skippedNoFee > 0 ? [`${skippedNoFee} élève(s) sans mensualité configurée : non facturé(s).`] : []),
-          ...(carriedOverCents > 0 ? [`Arriérés reportés : ${formatMoney(carriedOverCents, currency)}.`] : []),
+          ...(carriedOverCents > 0 ? [`Arriérés ajoutés aux nouvelles factures : ${formatMoney(carriedOverCents, currency)}.`] : []),
         ],
       });
       router.refresh();
@@ -52,7 +52,7 @@ export function GenerateInvoices({ month, currency }: { month: string; currency:
           <h2 className="text-lg font-semibold">Factures de {month}</h2>
           <p className="text-sm">
             Une facture est créée pour chaque élève actif pas encore facturé ce mois-ci. Les impayés précédents y sont
-            reportés et les avances déjà versées en sont déduites.
+            ajoutés et les avances déjà versées en sont déduites.
           </p>
           {feedback ? (
             <ul role={done ? "status" : "alert"} className={`grid gap-1 text-sm ${done ? "text-mint" : "text-danger"}`}>
