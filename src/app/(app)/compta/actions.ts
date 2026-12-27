@@ -21,6 +21,8 @@ export type PaymentResult =
 
 const METHODS = ["CASH", "MOBILE_MONEY", "TRANSFER", "CHEQUE"] as const;
 const reference = z.string().trim().max(80).optional().transform((v) => v || null);
+/** HTML checkbox: "on" when ticked, absent otherwise. */
+const checkbox = z.string().optional().transform((v) => v === "on");
 
 export const recordPayment = secureAction(
   {
@@ -37,7 +39,7 @@ export const recordPayment = secureAction(
       /** "YYYY-MM" the payment is for. A custom payment without a month is a one-off fee (inscription, tenue…). */
       period: z.string().regex(/^\d{4}-\d{2}$/).optional(),
       /** Custom payment only: the amount becomes the student's monthly fee (editable later on the student page). */
-      setAsMonthlyFee: z.string().optional().transform((v) => v === "on"),
+      setAsMonthlyFee: checkbox,
       description: text(160),
       reference: reference,
     }),
