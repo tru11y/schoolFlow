@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useMemo, useRef, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { rankStudents } from "./payment-options";
 
 export interface ComboStudent {
@@ -34,7 +34,6 @@ export function StudentCombobox({
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
-  const blurTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const selected = students.find((s) => s.id === value) ?? null;
 
@@ -62,7 +61,8 @@ export function StudentCombobox({
         value={display}
         onChange={(e) => { setQuery(e.target.value); setOpen(true); setActive(0); if (value) onChange(""); }}
         onFocus={() => { setOpen(true); setQuery(""); }}
-        onBlur={() => { blurTimer.current = setTimeout(() => setOpen(false), 120); }}
+        onClick={() => setOpen(true)}
+        onBlur={() => setOpen(false)}
         onKeyDown={(e) => {
           if (e.key === "ArrowDown") { e.preventDefault(); setOpen(true); setActive((i) => Math.min(i + 1, matches.length - 1)); }
           else if (e.key === "ArrowUp") { e.preventDefault(); setActive((i) => Math.max(i - 1, 0)); }
@@ -78,7 +78,7 @@ export function StudentCombobox({
         <ul
           id={listId}
           role="listbox"
-          onMouseDown={() => blurTimer.current && clearTimeout(blurTimer.current)}
+          onMouseDown={(e) => e.preventDefault()}
           className="absolute z-10 mt-1 max-h-64 w-full overflow-y-auto rounded-2xl bg-surface p-1 shadow-soft ring-1 ring-ink/15"
         >
           {matches.map((s, i) => (
