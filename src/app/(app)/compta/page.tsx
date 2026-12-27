@@ -393,7 +393,7 @@ export default async function ComptaPage({ searchParams }: { searchParams: Promi
       </Card>
 
       <div className="mb-3 mt-8 flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-lg font-semibold">Paiements par mois</h2>
+        <h2 className="text-lg font-semibold">{period ? `Paiements de ${periodLabel(period)}` : "Paiements par mois"}{level ? ` · ${level}` : ""}</h2>
         <ExportButton resource="payments" params={{ period, level }} label="Exporter les paiements" />
       </div>
 
