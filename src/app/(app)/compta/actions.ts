@@ -90,7 +90,7 @@ export const recordPayment = secureAction(
       kind: period === null ? "OTHER" : "TUITION",
       amountCents: toMinorUnits(input.amount, currency), method: input.method,
       description: input.description || (period ? `Mensualité ${periodLabel(period)}` : "Paiement"),
-      reference: input.reference, recordedById: principal.userId, period: period ?? undefined, setMonthlyFee, customAmount: input.type === "custom",
+      reference: input.reference, recordedById: principal.userId, period: period ?? undefined, setMonthlyFee, customAmount: input.type === "custom" && period !== null,
     });
 
     revalidatePayments(student.id);
