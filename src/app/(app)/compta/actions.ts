@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { ForbiddenError } from "@/core/domain/errors";
-import { periodOf, statusAfterPayment } from "@/core/domain/finance/billing";
+import { periodLabel, periodOf, statusAfterPayment } from "@/core/domain/finance/billing";
 import { toMinorUnits } from "@/core/domain/finance/money";
 import { generateMonthlyInvoices, type GenerationResult } from "@/infrastructure/billing/monthly-invoices";
 import { cancelStudentPayment, editStudentPayment, recordStudentPayment, type RecordedPayment } from "@/infrastructure/billing/student-ledger";
@@ -35,7 +35,7 @@ export const recordPayment = secureAction(
       method: z.enum(METHODS),
       /** "YYYY-MM" the monthly payment is for; ignored for custom payments. */
       period: z.string().regex(/^\d{4}-\d{2}$/).optional(),
-      description: text(160),
+      description: z.string().trim().max(160).optional(),
       reference: reference,
     }),
     resourceId: (_i, data: PaymentResult) => (data.status === "ok" ? data.paymentId : null),
@@ -78,7 +78,8 @@ export const recordPayment = secureAction(
     const recorded = await recordStudentPayment({
       requestId: input.requestId, schoolId: student.schoolId, studentId: student.id,
       kind: input.type === "custom" ? "OTHER" : "TUITION",
-      amountCents: toMinorUnits(input.amount, currency), method: input.method, description: input.description,
+      amountCents: toMinorUnits(input.amount, currency), method: input.method,
+      description: input.description || (period ? `Mensualité ${periodLabel(period)}` : "Paiement"),
       reference: input.reference, recordedById: principal.userId, period: period ?? undefined,
     });
 
