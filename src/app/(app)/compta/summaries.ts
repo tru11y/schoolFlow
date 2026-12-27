@@ -11,6 +11,10 @@ export interface PayerSummary {
   fee: number | null;
   balance: number;
   arrears: number;
+  /** "YYYY-MM" months with a booked monthly payment (drives the smart month dropdown). */
+  paidPeriods: string[];
+  /** "YYYY-MM" months with an unpaid invoice. */
+  unpaidPeriods: string[];
 }
 
 /** Per student: configured monthly fee, total balance and overdue part, from non-carried invoices only. */
@@ -18,7 +22,7 @@ export async function loadPayerSummaries(db: ReturnType<typeof tenantPrisma>, cu
   const factor = 10 ** CURRENCIES[currency].exponent;
   const today = new Date(localParts(new Date()).date);
 
-  const [students, levels, invoices] = await Promise.all([
+  const [students, levels, invoices, payments] = await Promise.all([
     db.user.findMany({
       where: { role: "STUDENT", deletedAt: null },
       orderBy: { lastName: "asc" },
@@ -27,10 +31,26 @@ export async function loadPayerSummaries(db: ReturnType<typeof tenantPrisma>, cu
     db.gradeLevel.findMany(),
     db.invoice.findMany({
       where: { deletedAt: null, carriedToInvoiceId: null },
-      select: { studentId: true, amountCents: true, paidCents: true, dueDate: true },
+      select: { studentId: true, amountCents: true, paidCents: true, dueDate: true, period: true },
     }),
+    db.payment.findMany({ where: { deletedAt: null }, select: { studentId: true, period: true } }),
   ]);
   const fees = new Map(levels.map((l) => [l.name, l.monthlyFee]));
+
+  const paidByStudent = new Map<string, Set<string>>();
+  for (const p of payments) {
+    if (!p.period) continue;
+    const set = paidByStudent.get(p.studentId) ?? new Set<string>();
+    set.add(p.period);
+    paidByStudent.set(p.studentId, set);
+  }
+  const unpaidByStudent = new Map<string, Set<string>>();
+  for (const i of invoices) {
+    if (!i.period || remaining(i) <= 0) continue;
+    const set = unpaidByStudent.get(i.studentId) ?? new Set<string>();
+    set.add(i.period);
+    unpaidByStudent.set(i.studentId, set);
+  }
 
   return students.map((s) => {
     const mine = invoices.filter((i) => i.studentId === s.id);
@@ -43,6 +63,8 @@ export async function loadPayerSummaries(db: ReturnType<typeof tenantPrisma>, cu
       fee: fee == null ? null : fee / factor,
       balance: mine.reduce((sum, i) => sum + remaining(i), 0) / factor,
       arrears: mine.filter((i) => i.dueDate < today).reduce((sum, i) => sum + remaining(i), 0) / factor,
+      paidPeriods: [...(paidByStudent.get(s.id) ?? [])].sort(),
+      unpaidPeriods: [...(unpaidByStudent.get(s.id) ?? [])].sort(),
     };
   });
 }

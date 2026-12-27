@@ -12,43 +12,58 @@ import { ExportButton } from "@/presentation/components/export-button";
 import { DeleteStudentButton } from "./delete-student";
 import { ToggleStudentActiveButton } from "./toggle-student-active";
 import { STATUS_TONES } from "./status-tones";
+import { feeFilterClauses, hasCustomFee, parseFeeFilter } from "./fee-filter";
 
 const isStatus = (v: string | undefined): v is EnrollmentStatusValue => ENROLLMENT_STATUSES.some((s) => s === v);
 
 export default async function StudentsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; level?: string; status?: string; active?: string }>;
+  searchParams: Promise<{ q?: string; level?: string; status?: string; active?: string; fee?: string }>;
 }) {
   const principal = await requirePagePermission("user:manage");
-  const { q, level, status, active } = await searchParams;
+  const { q, level, status, active, fee: rawFee } = await searchParams;
   const query = q?.trim().slice(0, 80);
+  const fee = parseFeeFilter(rawFee);
   const levels = await listLevels(tenantPrisma(principal));
 
   const profile: Prisma.StudentProfileWhereInput = {
     ...(level && levels.some((l) => l.name === level) ? { level } : {}),
     ...(isStatus(status) ? { status } : {}),
   };
-  const students = await tenantPrisma(principal).user.findMany({
-    where: {
-      role: "STUDENT",
-      deletedAt: null,
-      ...(active === "active" ? { isActive: true } : active === "inactive" ? { isActive: false } : {}),
-      ...(Object.keys(profile).length ? { profile } : {}),
-      ...(query
-        ? {
-            OR: [
-              { firstName: { contains: query, mode: "insensitive" } },
-              { lastName: { contains: query, mode: "insensitive" } },
-              { email: { contains: query, mode: "insensitive" } },
-            ],
-          }
-        : {}),
-    },
-    orderBy: { lastName: "asc" },
-    take: 200,
-    select: { id: true, firstName: true, lastName: true, email: true, isActive: true, profile: { select: { level: true, status: true } } },
-  });
+  const [students, customFeeCount] = await Promise.all([
+    tenantPrisma(principal).user.findMany({
+      where: {
+        role: "STUDENT",
+        deletedAt: null,
+        ...(active === "active" ? { isActive: true } : active === "inactive" ? { isActive: false } : {}),
+        ...(query
+          ? {
+              OR: [
+                { firstName: { contains: query, mode: "insensitive" } },
+                { lastName: { contains: query, mode: "insensitive" } },
+                { email: { contains: query, mode: "insensitive" } },
+              ],
+            }
+          : {}),
+        AND: [...(Object.keys(profile).length ? [{ profile }] : []), ...feeFilterClauses(fee)],
+      },
+      orderBy: { lastName: "asc" },
+      take: 200,
+      select: {
+        id: true,
+        firstName: true,
+        lastName: true,
+        email: true,
+        isActive: true,
+        profile: { select: { level: true, status: true, monthlyFeeCents: true } },
+      },
+    }),
+    // School-wide count of active students on a custom fee, independent of the page filters.
+    tenantPrisma(principal).user.count({
+      where: { role: "STUDENT", deletedAt: null, profile: { is: { status: "ACTIVE", monthlyFeeCents: { not: null } } } },
+    }),
+  ]);
 
   const field =
     "rounded-2xl bg-canvas px-4 py-2.5 text-sm outline-none ring-1 ring-ink/15 focus-visible:ring-2 focus-visible:ring-accent";
@@ -60,7 +75,7 @@ export default async function StudentsPage({
       <div className="flex flex-wrap items-start justify-between gap-4">
         <PageTitle title="Élèves" subtitle={`${students.length} résultat${students.length > 1 ? "s" : ""}`} />
         <div className="flex flex-wrap items-start gap-3">
-          <ExportButton resource="students" params={{ q: query, level, status, active }} label="Exporter les élèves" />
+          <ExportButton resource="students" params={{ q: query, level, status, active, fee }} label="Exporter les élèves" />
           {canCollect ? (
             <form action="/api/export/collections" method="get" className="flex items-center gap-2">
               {level ? <input type="hidden" name="level" value={level} /> : null}
@@ -89,7 +104,7 @@ export default async function StudentsPage({
 
       <nav aria-label="Filtrer par niveau" className="mb-3 flex gap-2 overflow-x-auto pb-1">
         {[{ id: "all", name: "" }, ...levels].map((l) => {
-          const params = new URLSearchParams({ ...(query ? { q: query } : {}), ...(status ? { status } : {}), ...(active ? { active } : {}), ...(l.name ? { level: l.name } : {}) });
+          const params = new URLSearchParams({ ...(query ? { q: query } : {}), ...(status ? { status } : {}), ...(active ? { active } : {}), ...(fee !== "all" ? { fee } : {}), ...(l.name ? { level: l.name } : {}) });
           const isCurrent = (level ?? "") === l.name;
           return (
             <Link
@@ -121,8 +136,17 @@ export default async function StudentsPage({
           <option value="active">Actifs</option>
           <option value="inactive">Désactivés</option>
         </select>
+        <select name="fee" defaultValue={fee === "all" ? "" : fee} aria-label="Tarif" className={field}>
+          <option value="">Tarif : tous</option>
+          <option value="custom">Tarif : personnalisé</option>
+          <option value="standard">Tarif : standard</option>
+        </select>
         <button className={`${field} bg-raised hover:bg-surface`}>Filtrer</button>
       </form>
+
+      <p className="mb-4 text-sm text-ink/70">
+        {customFeeCount} élève{customFeeCount > 1 ? "s" : ""} à tarif personnalisé dans l&apos;école
+      </p>
 
       {/* Mobile: stacked cards */}
       <div className="grid gap-3 sm:hidden">
@@ -141,6 +165,7 @@ export default async function StudentsPage({
             <div className="mt-3 flex items-center gap-2 text-sm">
               <Badge tone="neutral">{s.profile?.level ?? "—"}</Badge>
               {s.profile ? <Badge tone={STATUS_TONES[s.profile.status]}>{STATUS_LABELS[s.profile.status]}</Badge> : null}
+              {hasCustomFee(s.profile) ? <Badge tone="info">Tarif perso</Badge> : null}
               {!s.isActive ? <Badge tone="warning">Désactivé</Badge> : null}
             </div>
           </div>
@@ -174,6 +199,7 @@ export default async function StudentsPage({
                 <td className="px-4 py-3">
                   <div className="flex items-center gap-2">
                     {s.profile ? <Badge tone={STATUS_TONES[s.profile.status]}>{STATUS_LABELS[s.profile.status]}</Badge> : "—"}
+                    {hasCustomFee(s.profile) ? <Badge tone="info">Tarif perso</Badge> : null}
                     {!s.isActive ? <Badge tone="warning">Désactivé</Badge> : null}
                   </div>
                 </td>

@@ -17,6 +17,7 @@ import { tenantPrisma } from "@/infrastructure/db/tenant-prisma";
 import { secureAction } from "@/presentation/secure-action";
 import { text } from "../students/schemas";
 import { localParts } from "@/core/domain/attendance/policy";
+import { shiftPeriod } from "./payment-options";
 
 export type PaymentResult =
   | { status: "ok"; paymentId: string; amountCents: number; allocations: Allocation[] }
@@ -34,6 +35,9 @@ export const recordPayment = secureAction(
       studentId: z.string().uuid(),
       amount: z.coerce.number().positive().max(1_000_000_000),
       method: z.enum(METHODS),
+      type: z.enum(["monthly", "custom"]).default("monthly"),
+      /** "YYYY-MM" the monthly payment is for; ignored for custom payments. */
+      period: z.string().regex(/^\d{4}-\d{2}$/).optional(),
       description: text(160),
       reference: reference,
     }),
@@ -42,6 +46,8 @@ export const recordPayment = secureAction(
     auditMetadata: (i, data: PaymentResult | undefined) => ({
       studentId: i.studentId,
       method: i.method,
+      type: i.type,
+      period: i.type === "monthly" ? (i.period ?? null) : null,
       ...(data?.status === "ok" ? { amountCents: data.amountCents, allocations: data.allocations } : { outcome: data?.status }),
     }),
   },
@@ -57,14 +63,22 @@ export const recordPayment = secureAction(
     const amountCents = toMinorUnits(input.amount, currency);
     const now = new Date();
     const today = new Date(localParts(now).date);
-    const period = periodOf(localParts(now).date);
+    const currentPeriod = periodOf(localParts(now).date);
+    // Monthly payments carry a month (default: current; at most one month ahead, matching the
+    // form's window); custom payments (inscription, tenue…) have no month and never clash.
+    const period = input.type === "custom" ? null : (input.period ?? currentPeriod);
+    if (period !== null && period > shiftPeriod(currentPeriod, 1)) {
+      throw new ForbiddenError("payment:period-future");
+    }
 
-    // One payment per student per month: block a second one for the same period.
-    const existing = await db.payment.findFirst({
-      where: { studentId: student.id, deletedAt: null, period },
-      select: { id: true },
-    });
-    if (existing) return { status: "duplicate_month", period };
+    // One monthly payment per student per month: block a second one for the same period.
+    if (period !== null) {
+      const existing = await db.payment.findFirst({
+        where: { studentId: student.id, deletedAt: null, period },
+        select: { id: true },
+      });
+      if (existing) return { status: "duplicate_month", period };
+    }
 
     // Balances never count invoices already folded into a newer one.
     const invoices = await db.invoice.findMany({
@@ -233,14 +247,18 @@ export const updatePayment = secureAction(
     const amountCents = toMinorUnits(input.amount, currency);
     // A date left untouched keeps the original timestamp so the certified facts do not drift.
     const paidAt = payment.paidAt.toISOString().slice(0, 10) === input.paidAt ? payment.paidAt : new Date(`${input.paidAt}T12:00:00.000Z`);
-    const period = periodOf(localParts(paidAt).date);
+    // Custom payments stay month-less forever; monthly ones follow the (possibly edited) date.
+    const period = payment.period === null ? null : periodOf(localParts(paidAt).date);
 
-    // Keep one payment per student per month: reject a move onto an occupied month.
-    const clash = await db.payment.findFirst({
-      where: { studentId: payment.studentId, deletedAt: null, period, id: { not: payment.id } },
-      select: { id: true },
-    });
-    if (clash) return { status: "duplicate_month", period };
+    // Keep one monthly payment per student per month: reject a move onto an occupied month.
+    // Custom payments have no month, so they can never collide.
+    if (period !== null) {
+      const clash = await db.payment.findFirst({
+        where: { studentId: payment.studentId, deletedAt: null, period, id: { not: payment.id } },
+        select: { id: true },
+      });
+      if (clash) return { status: "duplicate_month", period };
+    }
 
     const plan = await rebalance(db, payment, amountCents);
     if ("overpay" in plan) return { status: "overpay", outstandingCents: plan.overpay };

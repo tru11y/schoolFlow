@@ -1,11 +1,14 @@
 "use client";
 
 import { useRef } from "react";
+import { localParts } from "@/core/domain/attendance/policy";
+import { periodOf } from "@/core/domain/finance/billing";
 import { PaymentForm } from "./payment-form";
 import type { PayerSummary } from "./summaries";
 
 export function PayDialog(props: { students: PayerSummary[]; currency: string; defaultDescription: string }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const currentPeriod = periodOf(localParts(new Date()).date);
   return (
     <>
       <button
@@ -24,7 +27,7 @@ export function PayDialog(props: { students: PayerSummary[]; currency: string; d
             <h2 className="text-lg font-semibold">Encaissement rapide</h2>
             <button onClick={() => dialog.current?.close()} aria-label="Fermer" className="min-h-9 rounded-xl px-3 hover:bg-raised">✕</button>
           </div>
-          <PaymentForm {...props} onDone={() => dialog.current?.close()} />
+          <PaymentForm {...props} currentPeriod={currentPeriod} onDone={() => dialog.current?.close()} />
         </div>
       </dialog>
     </>

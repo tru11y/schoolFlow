@@ -2,7 +2,9 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
+import { periodLabel } from "@/core/domain/finance/billing";
 import { recordPayment } from "./actions";
+import { defaultPeriod, monthChoices } from "./payment-options";
 import { StudentCombobox } from "./student-combobox";
 import type { PayerSummary } from "./summaries";
 
@@ -20,29 +22,81 @@ interface Props {
   students: PayerSummary[];
   currency: string;
   defaultDescription: string;
+  /** "YYYY-MM" of the current month, server-provided (anchor of the month dropdown). */
+  currentPeriod: string;
   preselect?: string;
   onDone?: () => void;
 }
 
 const fmt = (n: number, currency: string) => `${n.toLocaleString("fr-FR")} ${currency}`;
 
-export function PaymentForm({ students, currency, defaultDescription, preselect, onDone }: Props) {
+const suggestedAmount = (s: PayerSummary) => String(s.balance > 0 ? s.balance : (s.fee ?? ""));
+
+const TYPE_TONES = {
+  on: "bg-accent font-medium text-canvas",
+  off: "bg-surface hover:bg-raised",
+} as const;
+
+export function PaymentForm({ students, currency, defaultDescription, currentPeriod, preselect, onDone }: Props) {
   const router = useRouter();
   const [pending, start] = useTransition();
+  const [type, setType] = useState<"monthly" | "custom">("monthly");
   const [studentId, setStudentId] = useState(preselect ?? "");
-  const [amount, setAmount] = useState(() => {
-    const s = students.find((x) => x.id === preselect);
-    return s ? String(s.balance > 0 ? s.balance : (s.fee ?? "")) : "";
-  });
+  const pre = students.find((x) => x.id === preselect);
+  // With a preselected student, default to their oldest unpaid month; the description
+  // must follow that month, not the current one.
+  const initialPeriod = pre ? defaultPeriod(monthChoices(currentPeriod, pre), currentPeriod) : currentPeriod;
+  const [period, setPeriod] = useState(initialPeriod);
+  const [amount, setAmount] = useState(() => (pre ? suggestedAmount(pre) : ""));
+  const [amountTouched, setAmountTouched] = useState(false);
+  const [description, setDescription] = useState(() => (pre ? `Mensualité ${periodLabel(initialPeriod)}` : defaultDescription));
+  const [descriptionTouched, setDescriptionTouched] = useState(false);
   const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string; href?: string } | null>(null);
 
   const student = students.find((s) => s.id === studentId);
+  const monthOptions = monthChoices(currentPeriod, student);
 
   const pick = (id: string) => {
     setStudentId(id);
     setMessage(null);
     const s = students.find((x) => x.id === id);
-    if (s) setAmount(String(s.balance > 0 ? s.balance : (s.fee ?? "")));
+    setAmountTouched(false);
+    setDescriptionTouched(false);
+    if (!s) return;
+    if (type === "monthly") {
+      const p = defaultPeriod(monthChoices(currentPeriod, s), currentPeriod);
+      setPeriod(p);
+      setAmount(suggestedAmount(s));
+      setDescription(`Mensualité ${periodLabel(p)}`);
+    } else {
+      setDescription("");
+      setAmount("");
+    }
+  };
+
+  const switchType = (next: "monthly" | "custom") => {
+    if (next === type) return;
+    setType(next);
+    setMessage(null);
+    setAmountTouched(false);
+    setDescriptionTouched(false);
+    if (next === "custom") {
+      // A custom payment (inscription, tenue…) has no monthly label even before a student is picked.
+      setDescription("");
+      if (student) setAmount("");
+      return;
+    }
+    if (!student) return;
+    const p = defaultPeriod(monthChoices(currentPeriod, student), currentPeriod);
+    setPeriod(p);
+    setAmount(suggestedAmount(student));
+    setDescription(`Mensualité ${periodLabel(p)}`);
+  };
+
+  const changePeriod = (p: string) => {
+    setPeriod(p);
+    if (!descriptionTouched) setDescription(`Mensualité ${periodLabel(p)}`);
+    if (student && !amountTouched) setAmount(suggestedAmount(student));
   };
 
   return (
@@ -53,7 +107,7 @@ export function PaymentForm({ students, currency, defaultDescription, preselect,
           const res = await recordPayment(Object.fromEntries(fd));
           if (!res.ok) return setMessage({ tone: "error", text: res.error.fieldErrors ? "Vérifiez les champs." : res.error.message });
           if (res.data.status === "duplicate_month") {
-            return setMessage({ tone: "error", text: `Un paiement est déjà enregistré pour cet élève ce mois-ci (${res.data.period}).` });
+            return setMessage({ tone: "error", text: `Un paiement est déjà enregistré pour cet élève ce mois-ci (${periodLabel(res.data.period)}).` });
           }
           const href = `/compta/receipt/${res.data.paymentId}`;
           setMessage({ tone: "ok", text: "Paiement enregistré. Le reçu PDF se télécharge.", href });
@@ -67,9 +121,47 @@ export function PaymentForm({ students, currency, defaultDescription, preselect,
       }
       className="grid gap-4"
     >
-      <div className="grid gap-1 text-sm">Élève
-        <StudentCombobox students={students} value={studentId} onChange={pick} />
+      <div role="radiogroup" aria-label="Type de paiement" className="flex gap-2">
+        {(
+          [
+            { value: "monthly", label: "Mensualité" },
+            { value: "custom", label: "Paiement personnalisé" },
+          ] as const
+        ).map((t) => (
+          <button
+            key={t.value}
+            type="button"
+            role="radio"
+            aria-checked={type === t.value}
+            onClick={() => switchType(t.value)}
+            className={`min-h-9 flex-1 rounded-2xl px-4 py-2 text-sm outline-none transition focus-visible:ring-2 focus-visible:ring-accent active:scale-95 ${type === t.value ? TYPE_TONES.on : TYPE_TONES.off}`}
+          >
+            {t.label}
+          </button>
+        ))}
       </div>
+
+      <input type="hidden" name="type" value={type} />
+      {type === "monthly" ? <input type="hidden" name="period" value={period} /> : null}
+
+      <div className="grid gap-1 text-sm">Élève
+        <StudentCombobox students={students} currency={currency} value={studentId} onChange={pick} />
+      </div>
+
+      {type === "monthly" ? (
+        <label className="grid gap-1 text-sm">
+          Mois concerné
+          <select value={period} onChange={(e) => changePeriod(e.target.value)} className={field}>
+            {monthOptions.map((c) => (
+              <option key={c.period} value={c.period} disabled={c.state === "paid"}>
+                {periodLabel(c.period)}
+                {c.state === "paid" ? " · déjà payé" : ""}
+                {c.state === "due" ? " · impayé" : ""}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : null}
 
       {student ? (
         <dl className="grid grid-cols-3 gap-2 text-sm" aria-live="polite">
@@ -81,7 +173,16 @@ export function PaymentForm({ students, currency, defaultDescription, preselect,
 
       <div className="grid gap-4 sm:grid-cols-2">
         <label className="grid gap-1 text-sm">Montant versé ({currency})
-          <input name="amount" type="number" min={0} step="any" required value={amount} onChange={(e) => setAmount(e.target.value)} className={field} />
+          <input
+            name="amount"
+            type="number"
+            min={0}
+            step="any"
+            required
+            value={amount}
+            onChange={(e) => { setAmount(e.target.value); setAmountTouched(true); }}
+            className={field}
+          />
         </label>
         <label className="grid gap-1 text-sm">Mode de règlement
           <select name="method" defaultValue="CASH" className={field}>
@@ -90,7 +191,14 @@ export function PaymentForm({ students, currency, defaultDescription, preselect,
         </label>
       </div>
       <label className="grid gap-1 text-sm">Description
-        <input name="description" required maxLength={160} defaultValue={defaultDescription} className={field} />
+        <input
+          name="description"
+          required
+          maxLength={160}
+          value={description}
+          onChange={(e) => { setDescription(e.target.value); setDescriptionTouched(true); }}
+          className={field}
+        />
       </label>
       <label className="grid gap-1 text-sm">Référence du reçu (optionnel)
         <input name="reference" maxLength={80} className={field} />

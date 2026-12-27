@@ -8,6 +8,7 @@ import { toCsv } from "@/core/domain/export/csv";
 import { ROLES, type Permission, type Role } from "@/core/domain/rbac/role";
 import { ROLE_LABELS } from "@/core/domain/rbac/user-management";
 import { ENROLLMENT_STATUSES, STATUS_LABELS, type EnrollmentStatusValue } from "@/core/domain/students/student";
+import { feeFilterClauses, parseFeeFilter } from "@/app/(app)/students/fee-filter";
 import { WEEKDAY_LABELS } from "@/core/domain/timetable/import";
 import { prisma } from "@/infrastructure/db/prisma";
 import { getSchoolCurrency } from "@/infrastructure/db/school";
@@ -42,6 +43,7 @@ const RESOURCES: Record<string, Resource> = {
     async build(db, principal, params) {
       const status = params.get("status") ?? undefined;
       const level = params.get("level") ?? undefined;
+      const fee = params.get("fee") ?? undefined;
       const query = params.get("q")?.trim().slice(0, 80);
       const profile = { ...(level ? { level } : {}), ...(isStatus(status) ? { status } : {}) };
       const students = await db.user.findMany({
@@ -49,6 +51,7 @@ const RESOURCES: Record<string, Resource> = {
           role: "STUDENT",
           deletedAt: null,
           ...(Object.keys(profile).length ? { profile } : {}),
+          ...(fee === "custom" || fee === "standard" ? { AND: feeFilterClauses(parseFeeFilter(fee)) } : {}),
           ...(query
             ? {
                 OR: [
@@ -116,18 +119,25 @@ const RESOURCES: Record<string, Resource> = {
   },
   payments: {
     permission: "finance:read",
-    async build(db, principal) {
+    async build(db, principal, params) {
       const scope = await financeStudentScope(db, principal);
       if (!scope.all) throw new ForbiddenError("finance:read");
       const currency = await getSchoolCurrency(principal.schoolId);
+      const period = isPeriod(params.get("period") ?? undefined) ? params.get("period")! : undefined;
+      const level = params.get("level") ?? undefined;
       const payments = await db.payment.findMany({
         where: { deletedAt: null },
         orderBy: { paidAt: "desc" },
-        include: { student: { select: { firstName: true, lastName: true } } },
+        include: { student: { select: { firstName: true, lastName: true, profile: { select: { level: true } } } } },
       });
+      const filtered = payments.filter(
+        (p) =>
+          (!period || (p.period ?? periodOf(localParts(p.paidAt).date)) === period) &&
+          (!level || p.student.profile?.level === level),
+      );
       return {
         headers: ["Date", "Élève", "Description", "Mode", "Montant", "Référence"],
-        rows: payments.map((p) => [
+        rows: filtered.map((p) => [
           p.paidAt, `${p.student.lastName} ${p.student.firstName}`, p.description,
           METHOD[p.method], formatMoney(p.amountCents, currency, "code"), p.reference ?? p.id,
         ]),

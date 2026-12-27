@@ -25,6 +25,7 @@ export default async function PayPage({ searchParams }: { searchParams: Promise<
           students={students}
           currency={CURRENCIES[currency].symbol}
           defaultDescription={`Mensualité ${periodLabel(periodOf(localParts(new Date()).date))}`}
+          currentPeriod={periodOf(localParts(new Date()).date)}
           preselect={students.some((s) => s.id === student) ? student : undefined}
         />
       </Card>
