@@ -24,7 +24,7 @@ const schema = z.object({
   EMAIL_FROM: optional(z.string().email()),
   APP_URL: z.string().url(),
   AUTH_LOGIN_MAX_ATTEMPTS: z.coerce.number().int().positive().default(5),
-  AUTH_LOGIN_IP_MAX_ATTEMPTS: z.coerce.number().int().positive().default(30),
+  AUTH_LOGIN_IP_MAX_ATTEMPTS: z.coerce.number().int().positive().default(100),
   AUTH_LOGIN_WINDOW_SEC: z.coerce.number().int().positive().default(900),
 });
 

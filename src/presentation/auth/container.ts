@@ -20,6 +20,7 @@ function build() {
     users,
     hasher,
     sessions,
+    // Postgres-backed fixed-window limiters, namespaced so the buckets stay independent.
     {
       perAccount: new PrismaRateLimiter("login-acct", e.AUTH_LOGIN_MAX_ATTEMPTS, windowMs),
       perIp: new PrismaRateLimiter("login-ip", e.AUTH_LOGIN_IP_MAX_ATTEMPTS, windowMs),
@@ -38,7 +39,7 @@ function build() {
 
 const g = globalThis as unknown as { __container?: ReturnType<typeof build> };
 
-/** Composition root. Cached on globalThis so rate-limiter state survives HMR and module re-evaluation. */
+/** Composition root. Cached on globalThis to survive HMR and module re-evaluation. */
 export function container() {
   return (g.__container ??= build());
 }

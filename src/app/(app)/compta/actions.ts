@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { ForbiddenError } from "@/core/domain/errors";
-import { statusAfterPayment } from "@/core/domain/finance/billing";
+import { periodOf, statusAfterPayment } from "@/core/domain/finance/billing";
 import { toMinorUnits } from "@/core/domain/finance/money";
 import { generateMonthlyInvoices, type GenerationResult } from "@/infrastructure/billing/monthly-invoices";
 import { cancelStudentPayment, editStudentPayment, recordStudentPayment, type RecordedPayment } from "@/infrastructure/billing/student-ledger";
@@ -12,8 +12,11 @@ import { getSchoolCurrency } from "@/infrastructure/db/school";
 import { secureAction } from "@/presentation/secure-action";
 import { text } from "../students/schemas";
 import { localParts } from "@/core/domain/attendance/policy";
+import { shiftPeriod } from "./payment-options";
 
-export type PaymentResult = { status: "ok" } & RecordedPayment;
+export type PaymentResult =
+  | ({ status: "ok" } & RecordedPayment)
+  | { status: "duplicate_month"; period: string };
 
 const METHODS = ["CASH", "MOBILE_MONEY", "TRANSFER", "CHEQUE"] as const;
 const reference = z.string().trim().max(80).optional().transform((v) => v || null);
@@ -26,19 +29,25 @@ export const recordPayment = secureAction(
     input: z.object({
       requestId: z.string().uuid(),
       studentId: z.string().uuid(),
-      kind: z.enum(["TUITION", "OTHER"]).default("TUITION"),
+      /** "monthly" = mensualité (kind TUITION, one per student and month); "custom" = paiement libre (kind OTHER, no month). */
+      type: z.enum(["monthly", "custom"]).default("monthly"),
       amount: z.coerce.number().positive().max(1_000_000_000),
       method: z.enum(METHODS),
+      /** "YYYY-MM" the monthly payment is for; ignored for custom payments. */
+      period: z.string().regex(/^\d{4}-\d{2}$/).optional(),
       description: text(160),
       reference: reference,
     }),
-    resourceId: (_i, data: PaymentResult) => data.paymentId,
+    resourceId: (_i, data: PaymentResult) => (data.status === "ok" ? data.paymentId : null),
     // Ids, method and amounts only: no free text.
     auditMetadata: (i, data: PaymentResult | undefined) => ({
       studentId: i.studentId,
       method: i.method,
-      kind: i.kind,
-      ...(data ? { amountCents: data.amountCents, allocations: data.allocations, alreadyRecorded: data.alreadyRecorded } : {}),
+      type: i.type,
+      period: i.type === "monthly" ? (i.period ?? null) : null,
+      ...(data?.status === "ok"
+        ? { amountCents: data.amountCents, allocations: data.allocations, alreadyRecorded: data.alreadyRecorded }
+        : { outcome: data?.status }),
     }),
   },
   async ({ input, db, principal }): Promise<PaymentResult> => {
@@ -49,10 +58,28 @@ export const recordPayment = secureAction(
     if (!student?.schoolId) throw new ForbiddenError("student:not-found");
 
     const currency = await getSchoolCurrency(student.schoolId);
+    const currentPeriod = periodOf(localParts(new Date()).date);
+    // Monthly payments carry a month (default: current; at most one month ahead, matching the
+    // form's window); custom payments (inscription, tenue…) have no month and never clash.
+    const period = input.type === "custom" ? null : (input.period ?? currentPeriod);
+    if (period !== null && period > shiftPeriod(currentPeriod, 1)) {
+      throw new ForbiddenError("payment:period-future");
+    }
+
+    // One monthly payment per student per month: block a second one for the same period.
+    if (period !== null) {
+      const existing = await db.payment.findFirst({
+        where: { studentId: student.id, deletedAt: null, period },
+        select: { id: true },
+      });
+      if (existing) return { status: "duplicate_month", period };
+    }
+
     const recorded = await recordStudentPayment({
-      requestId: input.requestId, schoolId: student.schoolId, studentId: student.id, kind: input.kind,
+      requestId: input.requestId, schoolId: student.schoolId, studentId: student.id,
+      kind: input.type === "custom" ? "OTHER" : "TUITION",
       amountCents: toMinorUnits(input.amount, currency), method: input.method, description: input.description,
-      reference: input.reference, recordedById: principal.userId,
+      reference: input.reference, recordedById: principal.userId, period: period ?? undefined,
     });
 
     revalidatePayments(student.id);
@@ -80,6 +107,7 @@ export const generateInvoices = secureAction(
 export type PaymentChangeResult =
   | { status: "ok"; paymentId: string; studentId: string; amountCents: number; actor: { name: string; email: string } }
   | { status: "not_found" }
+  | { status: "duplicate_month"; period: string }
   | { status: "overpay"; outstandingCents: number };
 
 const revalidatePayments = (studentId: string) => {
@@ -120,10 +148,22 @@ export const updatePayment = secureAction(
     const currency = await getSchoolCurrency(payment.schoolId);
     // A date left untouched keeps the original timestamp so the certified facts do not drift.
     const paidAt = payment.paidAt.toISOString().slice(0, 10) === input.paidAt ? payment.paidAt : new Date(`${input.paidAt}T12:00:00.000Z`);
+    // Custom payments stay month-less forever; monthly ones follow the (possibly edited) date.
+    const period = payment.period === null ? null : periodOf(localParts(paidAt).date);
+
+    // Keep one monthly payment per student per month: reject a move onto an occupied month.
+    // Custom payments have no month, so they can never collide.
+    if (period !== null) {
+      const clash = await db.payment.findFirst({
+        where: { studentId: payment.studentId, deletedAt: null, period, id: { not: payment.id } },
+        select: { id: true },
+      });
+      if (clash) return { status: "duplicate_month", period };
+    }
 
     const outcome = await editStudentPayment(payment.id, payment.studentId, {
       amountCents: toMinorUnits(input.amount, currency), method: input.method, description: input.description,
-      reference: input.reference, paidAt,
+      reference: input.reference, paidAt, period,
     });
     if (outcome.status !== "ok") return outcome;
 

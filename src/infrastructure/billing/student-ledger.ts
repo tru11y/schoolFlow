@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Prisma, PaymentMethod } from "@prisma/client";
 import { localParts } from "@/core/domain/attendance/policy";
 import {
-  allocatePayment, applyAllocations, mergeAllocations, openInvoicesOf, periodDueDate, periodLabel, periodOf,
+  allocatePayment, applyAllocations, BILLABLE_ENROLLMENT_STATUSES, mergeAllocations, openInvoicesOf, periodDueDate, periodLabel, periodOf,
   planCreditUse, planMonthlyInvoice, remaining, reverseAllocations, statusAfterPayment, unusedCents,
   type Allocation, type InvoiceState,
 } from "@/core/domain/finance/billing";
@@ -42,7 +42,7 @@ async function tuitionOf(tx: Tx, schoolId: string, studentId: string): Promise<{
   if (!profile) return { feeCents: 0, billable: false };
   const level = await tx.gradeLevel.findFirst({ where: { schoolId, name: profile.level }, select: { monthlyFee: true } });
   const feeCents = Math.max(0, profile.monthlyFeeCents ?? level?.monthlyFee ?? 0);
-  return { feeCents, billable: feeCents > 0 && student.isActive && profile.status === "ACTIVE" };
+  return { feeCents, billable: feeCents > 0 && student.isActive && BILLABLE_ENROLLMENT_STATUSES.includes(profile.status) };
 }
 
 /** Creates the month's invoice (arrears folded in) unless one already exists, even a deleted one. */
@@ -117,6 +117,8 @@ export interface NewPayment {
   description: string;
   reference: string | null;
   recordedById: string;
+  /** "YYYY-MM" the TUITION payment is declared for (arrears month chosen in the form); defaults to the current month. OTHER payments are always month-less. */
+  period?: string;
 }
 
 export interface RecordedPayment {
@@ -191,7 +193,9 @@ export function recordStudentPayment(input: NewPayment, now: Date = new Date()):
     await tx.payment.create({
       data: {
         id: requestId, schoolId, studentId, kind, amountCents, method: input.method, description: input.description,
-        reference: input.reference, paidAt: now, period, recordedById: input.recordedById, allocations,
+        reference: input.reference, paidAt: now,
+        period: kind === "OTHER" ? null : (input.period ?? period),
+        recordedById: input.recordedById, allocations,
         receiptHash: receiptHash({ paymentId: requestId, schoolId, studentId, amountCents, paidAt: now }),
       },
     });
@@ -242,6 +246,8 @@ export interface PaymentEdit {
   description: string;
   reference: string | null;
   paidAt: Date;
+  /** Stored month: null for a month-less (OTHER) payment, otherwise the "YYYY-MM" to file it under. */
+  period: string | null;
 }
 
 export type ChangeOutcome =
@@ -280,7 +286,7 @@ export function editStudentPayment(paymentId: string, studentId: string, edit: P
       where: { id: paymentId },
       data: {
         amountCents, method: edit.method, description: edit.description, reference: edit.reference, paidAt,
-        period: periodOf(localParts(paidAt).date), allocations,
+        period: edit.period, allocations,
         receiptHash: receiptHash({ paymentId, schoolId, studentId, amountCents, paidAt }),
       },
     });

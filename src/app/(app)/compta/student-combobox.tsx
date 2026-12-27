@@ -1,11 +1,16 @@
 "use client";
 
 import { useId, useMemo, useRef, useState } from "react";
+import { rankStudents } from "./payment-options";
 
 export interface ComboStudent {
   id: string;
   name: string;
   level: string;
+  /** Outstanding balance in major units; shown in the options when provided. */
+  balance?: number | null;
+  /** Currency symbol for the balance display. */
+  currency?: string;
 }
 
 const field =
@@ -18,10 +23,12 @@ export function StudentCombobox({
   students,
   value,
   onChange,
+  currency,
 }: {
   students: ComboStudent[];
   value: string;
   onChange: (id: string) => void;
+  currency?: string;
 }) {
   const listId = useId();
   const [query, setQuery] = useState("");
@@ -31,13 +38,7 @@ export function StudentCombobox({
 
   const selected = students.find((s) => s.id === value) ?? null;
 
-  const matches = useMemo(() => {
-    const q = normalize(query.trim());
-    const base = q
-      ? students.filter((s) => normalize(`${s.name} ${s.level}`).includes(q))
-      : students;
-    return base.slice(0, 50);
-  }, [students, query]);
+  const matches = useMemo(() => rankStudents(query, students), [students, query]);
 
   // When closed with a selection, show its name; while typing, show the query.
   const display = open ? query : selected ? `${selected.name}${selected.level ? ` · ${selected.level}` : ""}` : query;
@@ -91,6 +92,11 @@ export function StudentCombobox({
             >
               <span className="font-medium">{s.name}</span>
               {s.level ? <span className="text-ink/60"> · {s.level}</span> : null}
+              {s.balance != null ? (
+                <span className={`float-right tabular-nums ${s.balance > 0 ? "text-peach" : "text-mint"}`}>
+                  {s.balance > 0 ? `${s.balance.toLocaleString("fr-FR")} ${s.currency ?? ""}` : "À jour"}
+                </span>
+              ) : null}
             </li>
           ))}
           {matches.length === 0 ? <li className="px-3 py-2 text-sm text-ink/60">Aucun élève trouvé.</li> : null}

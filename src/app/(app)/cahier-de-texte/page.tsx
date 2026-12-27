@@ -34,7 +34,13 @@ export default async function LogbookPage({ searchParams }: { searchParams: Prom
   const readable = await loadReadableLevels(db, principal, allLevels);
   const level = readable.includes(q.level ?? "") ? q.level : readable.length === 1 ? readable[0] : undefined;
 
-  const where = { deletedAt: null, level: level ?? { in: readable }, ...(q.subject ? { subject: q.subject } : {}) };
+  // A teacher always sees the entries they authored, even on a level that is no longer in their timetable.
+  const levelCond = level ? { level } : { level: { in: readable } };
+  const where = {
+    deletedAt: null,
+    ...(q.subject ? { subject: q.subject } : {}),
+    ...(principal.role === "TEACHER" ? { OR: [levelCond, { teacherId: principal.userId }] } : levelCond),
+  };
   const [entries, subjectRows] = await Promise.all([
     db.logbookEntry.findMany({
       where,

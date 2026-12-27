@@ -559,7 +559,18 @@ model CollectionSheet {
   @@map("collection_sheets")
 }
 
-/// One row per sign-in (or password-change) attempt, so rate limits hold across serverless instances.
+/// Login rate-limit buckets, shared across serverless instances (see PrismaRateLimiter).
+/// Expired rows are reused lazily on the next consume; no background cleanup.
+model RateLimitBucket {
+  key     String   @id
+  count   Int      @default(0)
+  resetAt DateTime
+
+  @@map("rate_limit_buckets")
+}
+
+/// Kept for history: main's first persistent limiter (one row per attempt). The app now
+/// uses RateLimitBucket; this table still exists in production and must not be dropped.
 model LoginAttempt {
   id  BigInt   @id @default(autoincrement())
   key String

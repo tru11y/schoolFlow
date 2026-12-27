@@ -3,6 +3,7 @@ import Link from "next/link";
 import { localParts } from "@/core/domain/attendance/policy";
 import { effectiveStatus, periodLabel, periodOf, remaining, type InvoiceStatusValue } from "@/core/domain/finance/billing";
 import { CURRENCIES, formatMoney } from "@/core/domain/finance/money";
+import { recoveryRate, splitOutstanding } from "@/core/domain/finance/stats";
 import { can } from "@/core/domain/rbac/role";
 import { financeStudentScope, studentScopeWhere } from "@/core/application/finance/student-scope";
 import { getSchoolCurrency } from "@/infrastructure/db/school";
@@ -15,6 +16,7 @@ import { DangerZone } from "./danger-zone";
 import { GenerateInvoices } from "./generate-invoices";
 import { InvoiceRowActions } from "./invoice-row-actions";
 import { PaymentRowActions } from "./payment-row-actions";
+import { groupPayments, isPeriodParam, paymentPeriods } from "./payment-groups";
 import { loadPayerSummaries } from "./summaries";
 
 const FILTERS = [
@@ -39,9 +41,9 @@ const matches = (filter: string | undefined, status: InvoiceStatusValue) =>
   (filter === "partial" && status === "PARTIAL") ||
   (filter === "unpaid" && (status === "PENDING" || status === "OVERDUE"));
 
-export default async function ComptaPage({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
+export default async function ComptaPage({ searchParams }: { searchParams: Promise<{ status?: string; period?: string; level?: string }> }) {
   const principal = await requirePagePermission("finance:read");
-  const { status: filter } = await searchParams;
+  const { status: filter, period: rawPeriod, level: rawLevel } = await searchParams;
   const canWrite = can(principal.role, "finance:write");
   const canManagePayments = can(principal.role, "payment:manage");
   const canManageInvoices = can(principal.role, "invoice:manage");
@@ -56,12 +58,18 @@ export default async function ComptaPage({ searchParams }: { searchParams: Promi
   const scope = await financeStudentScope(db, principal);
   const scopeWhere = studentScopeWhere(scope);
 
-  const [invoices, payments, collected, summaries] = await Promise.all([
+  const [invoices, invoiceStats, payments, collected, summaries, levelRows] = await Promise.all([
     db.invoice.findMany({
       where: { deletedAt: null, ...scopeWhere },
       orderBy: [{ dueDate: "desc" }, { createdAt: "desc" }],
       take: 500,
-      include: { student: { select: { firstName: true, lastName: true } } },
+      include: { student: { select: { firstName: true, lastName: true, profile: { select: { monthlyFeeCents: true } } } } },
+    }),
+    // Untruncated lightweight rows feeding every stat card, so totals are exact beyond
+    // the 500-invoice display cap. Carried invoices are excluded from all totals.
+    db.invoice.findMany({
+      where: { deletedAt: null, carriedToInvoiceId: null, ...scopeWhere },
+      select: { amountCents: true, paidCents: true, dueDate: true },
     }),
     db.payment.findMany({
       where: { deletedAt: null, ...scopeWhere },
@@ -71,37 +79,43 @@ export default async function ComptaPage({ searchParams }: { searchParams: Promi
     }),
     db.payment.aggregate({ _sum: { amountCents: true }, where: { deletedAt: null, ...scopeWhere, paidAt: { gte: monthStart } } }),
     canWrite ? loadPayerSummaries(db, currency) : Promise.resolve([]),
+    db.studentProfile.findMany({
+      where: { status: "ACTIVE", ...(scope.all ? {} : { userId: { in: scope.studentIds } }) },
+      select: { level: true },
+      distinct: ["level"],
+    }),
   ]);
 
-  const rows = invoices.map((inv) => ({ inv, status: effectiveStatus(inv, today), carried: inv.carriedToInvoiceId !== null }));
-  // Carried invoices are shown for history but excluded from every total.
-  const live = rows.filter((r) => !r.carried);
-  const outstanding = live.reduce((sum, r) => sum + remaining(r.inv), 0);
-  const billed = live.reduce((sum, r) => sum + r.inv.amountCents, 0);
-  const recoveryRate = billed === 0 ? 0 : Math.round(((billed - outstanding) / billed) * 100);
-  const overdue = live.filter((r) => r.status === "OVERDUE").reduce((sum, r) => sum + remaining(r.inv), 0);
+  const rows = invoices.map((inv) => ({
+    inv,
+    status: effectiveStatus(inv, today),
+    carried: inv.carriedToInvoiceId !== null,
+    customFee: inv.student.profile?.monthlyFeeCents != null,
+  }));
   const visible = rows.filter((r) => r.carried || matches(filter, r.status));
 
+  // Stats come from the untruncated set, not the 500-row display list.
+  const split = splitOutstanding(invoiceStats, today);
+  const recovery = recoveryRate(invoiceStats);
+
+  // Payment filters: month ("YYYY-MM") and class level, both clamped to the available choices.
+  const levels = levelRows.map((l) => l.level).sort((a, b) => a.localeCompare(b));
+  const periods = paymentPeriods(payments);
+  const period = isPeriodParam(rawPeriod) && periods.includes(rawPeriod) ? rawPeriod : undefined;
+  const level = rawLevel && levels.includes(rawLevel) ? rawLevel : undefined;
+
+  // Builds a /compta href that keeps the current filters unless overridden.
+  const comptaHref = (overrides: { status?: string; period?: string; level?: string }) => {
+    const merged: Record<string, string | undefined> = { status: filter, period, level, ...overrides };
+    const params = new URLSearchParams();
+    for (const [key, value] of Object.entries(merged)) if (value) params.set(key, value);
+    const qs = params.toString();
+    return qs ? `/compta?${qs}` : "/compta";
+  };
+
   // Payments classified by payment month (newest first), then by level inside each month.
-  const paymentGroups = (() => {
-    const map = new Map<string, typeof payments>();
-    for (const p of payments) {
-      const period = p.period ?? periodOf(localParts(p.paidAt).date);
-      const bucket = map.get(period) ?? (map.set(period, []), map.get(period)!);
-      bucket.push(p);
-    }
-    return [...map.entries()]
-      .sort((a, b) => b[0].localeCompare(a[0]))
-      .map(([period, group]) => ({
-        period,
-        total: group.reduce((sum, p) => sum + p.amountCents, 0),
-        rows: [...group].sort(
-          (a, b) =>
-            (a.student.profile?.level ?? "").localeCompare(b.student.profile?.level ?? "") ||
-            b.paidAt.getTime() - a.paidAt.getTime(),
-        ),
-      }));
-  })();
+  const paymentGroups = groupPayments(payments, { period, level });
+  const paymentsEmpty = payments.length === 0 ? "Aucun paiement enregistré." : "Aucun paiement ne correspond à ces filtres.";
   const paymentCols = canManagePayments ? 8 : 7;
 
   return (
@@ -117,18 +131,31 @@ export default async function ComptaPage({ searchParams }: { searchParams: Promi
         </div>
       </div>
 
-      <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         <StatCard index={0} icon="wallet" tone="mint" label="Encaissé ce mois" value={formatMoney(collected._sum.amountCents ?? 0, currency)} />
-        <StatCard index={1} icon="receipt" tone="peach" label="Reste à payer (arriérés cumulés)" value={formatMoney(outstanding, currency)} />
-        <StatCard index={2} icon="trending" tone="sky" label="Taux de recouvrement" value={`${recoveryRate} %`} />
-        <StatCard index={3} icon="clock" tone="lilac" label="dont en retard" value={formatMoney(overdue, currency)} />
+        <StatCard
+          index={1}
+          icon="receipt"
+          tone="peach"
+          label="Reste à payer"
+          value={formatMoney(split.totalCents, currency)}
+          hint={`dont ${formatMoney(split.overdueCents, currency)} d'arriérés`}
+        />
+        <StatCard
+          index={2}
+          icon="trending"
+          tone="sky"
+          label="Taux de recouvrement"
+          value={recovery.rate === null ? "—" : `${recovery.rate} %`}
+          hint={`${formatMoney(recovery.collectedCents, currency)} encaissé / ${formatMoney(recovery.billedCents, currency)} facturé`}
+        />
       </div>
 
       <nav aria-label="Filtrer par statut" className="mb-4 flex gap-2 overflow-x-auto pb-1">
         {FILTERS.map((f) => (
           <Link
             key={f.key}
-            href={f.key ? `/compta?status=${f.key}` : "/compta"}
+            href={comptaHref({ status: f.key || undefined })}
             aria-current={(filter ?? "") === f.key ? "page" : undefined}
             className={`min-h-9 whitespace-nowrap rounded-2xl px-4 py-2 text-sm outline-none transition focus-visible:ring-2 focus-visible:ring-accent active:scale-95 ${
               (filter ?? "") === f.key ? "bg-accent font-medium text-canvas" : "bg-surface hover:bg-raised"
@@ -141,11 +168,14 @@ export default async function ComptaPage({ searchParams }: { searchParams: Promi
 
       {/* Mobile: invoice cards */}
       <div className="grid gap-3 sm:hidden">
-        {visible.map(({ inv, status, carried }) => (
+        {visible.map(({ inv, status, carried, customFee }) => (
           <div key={inv.id} className={`rounded-3xl bg-surface p-4 shadow-soft ring-1 ring-ink/5 ${carried ? "opacity-50" : ""}`}>
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <p className="font-medium">{inv.student.firstName} {inv.student.lastName}</p>
+                <p className="font-medium">
+                  {inv.student.firstName} {inv.student.lastName}
+                  {customFee ? <> <Badge tone="info">Tarif perso</Badge></> : null}
+                </p>
                 <p className="truncate text-xs text-ink/70">{inv.label} · {inv.dueDate.toLocaleDateString("fr-FR")}</p>
               </div>
               {carried ? <Badge tone="info">Reporté</Badge> : <Badge tone={STATUS_VIEW[status].tone}>{STATUS_VIEW[status].label}</Badge>}
@@ -184,9 +214,12 @@ export default async function ComptaPage({ searchParams }: { searchParams: Promi
             </tr>
           </thead>
           <tbody>
-            {visible.map(({ inv, status, carried }) => (
+            {visible.map(({ inv, status, carried, customFee }) => (
               <tr key={inv.id} className={`border-t border-ink/10 ${carried ? "opacity-50" : ""}`}>
-                <td className="px-4 py-3">{inv.student.firstName} {inv.student.lastName}</td>
+                <td className="px-4 py-3">
+                  {inv.student.firstName} {inv.student.lastName}
+                  {customFee ? <> <Badge tone="info">Tarif perso</Badge></> : null}
+                </td>
                 <td className="px-4 py-3">{inv.label}</td>
                 <td className="px-4 py-3 tabular-nums">{inv.dueDate.toLocaleDateString("fr-FR")}</td>
                 <td className="px-4 py-3 text-right tabular-nums">
@@ -235,8 +268,44 @@ export default async function ComptaPage({ searchParams }: { searchParams: Promi
 
       <div className="mb-3 mt-8 flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-lg font-semibold">Paiements par mois</h2>
-        <ExportButton resource="payments" label="Exporter les paiements" />
+        <ExportButton resource="payments" params={{ period, level }} label="Exporter les paiements" />
       </div>
+
+      <form method="get" action="/compta" aria-label="Filtrer les paiements" className="mb-4 flex flex-wrap items-end gap-3">
+        {filter ? <input type="hidden" name="status" value={filter} /> : null}
+        <label className="grid gap-1 text-sm">
+          <span className="text-xs text-ink/60">Mois</span>
+          <select
+            name="period"
+            defaultValue={period ?? ""}
+            className="min-h-9 rounded-2xl bg-surface px-3 py-2 text-sm outline-none ring-1 ring-ink/15 focus-visible:ring-2 focus-visible:ring-accent"
+          >
+            <option value="">Tous les mois</option>
+            {periods.map((p) => (
+              <option key={p} value={p}>{periodLabel(p)}</option>
+            ))}
+          </select>
+        </label>
+        <label className="grid gap-1 text-sm">
+          <span className="text-xs text-ink/60">Niveau</span>
+          <select
+            name="level"
+            defaultValue={level ?? ""}
+            className="min-h-9 rounded-2xl bg-surface px-3 py-2 text-sm outline-none ring-1 ring-ink/15 focus-visible:ring-2 focus-visible:ring-accent"
+          >
+            <option value="">Tous les niveaux</option>
+            {levels.map((l) => (
+              <option key={l} value={l}>{l}</option>
+            ))}
+          </select>
+        </label>
+        <button
+          type="submit"
+          className="min-h-9 rounded-2xl bg-accent px-4 py-2 text-sm font-medium text-canvas outline-none transition focus-visible:ring-2 focus-visible:ring-accent active:scale-95"
+        >
+          Filtrer
+        </button>
+      </form>
       {/* Mobile: payment cards grouped by period */}
       <div className="grid gap-4 sm:hidden">
         {paymentGroups.map((g) => (
@@ -269,7 +338,7 @@ export default async function ComptaPage({ searchParams }: { searchParams: Promi
             </div>
           </div>
         ))}
-        {payments.length === 0 ? <p className="rounded-3xl bg-surface p-8 text-center text-sm text-ink/70 shadow-soft">Aucun paiement enregistré.</p> : null}
+        {paymentGroups.length === 0 ? <p className="rounded-3xl bg-surface p-8 text-center text-sm text-ink/70 shadow-soft">{paymentsEmpty}</p> : null}
       </div>
 
       <Card className="hidden overflow-x-auto p-2 sm:block sm:p-4">
@@ -328,8 +397,8 @@ export default async function ComptaPage({ searchParams }: { searchParams: Promi
                 ))}
               </Fragment>
             ))}
-            {payments.length === 0 ? (
-              <tr><td colSpan={paymentCols} className="px-4 py-8 text-center text-ink/70">Aucun paiement enregistré.</td></tr>
+            {paymentGroups.length === 0 ? (
+              <tr><td colSpan={paymentCols} className="px-4 py-8 text-center text-ink/70">{paymentsEmpty}</td></tr>
             ) : null}
           </tbody>
         </table>

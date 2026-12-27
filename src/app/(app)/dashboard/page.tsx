@@ -4,6 +4,7 @@ import { can } from "@/core/domain/rbac/role";
 import type { Principal } from "@/core/domain/auth/principal";
 import { remaining } from "@/core/domain/finance/billing";
 import { formatMoney } from "@/core/domain/finance/money";
+import { splitOutstanding } from "@/core/domain/finance/stats";
 import { getSchoolCurrency } from "@/infrastructure/db/school";
 import { tenantPrisma } from "@/infrastructure/db/tenant-prisma";
 import { requireAuth } from "@/presentation/auth/guards";
@@ -69,8 +70,6 @@ export default async function DashboardPage() {
 /** Direction / super admin: établissement complet. */
 async function ManagementOverview({ principal }: { principal: Principal }) {
   const db = tenantPrisma(principal);
-  const showFinance = can(principal.role, "finance:read");
-  const currency = await getSchoolCurrency(principal.schoolId);
   const copilot =
     can(principal.role, "copilot:use") && principal.schoolId
       ? await Promise.all([loadSnapshot(principal), loadGrowth(principal)]).then(async ([snapshot, growth]) => ({
@@ -85,14 +84,11 @@ async function ManagementOverview({ principal }: { principal: Principal }) {
 
   const today = todayUtc();
   const weekStart = new Date(today.getTime() - 6 * DAY_MS);
-  const [students, present, recorded, homeworks, pending, weekRecords] = await Promise.all([
+  const [students, present, recorded, homeworks, weekRecords] = await Promise.all([
     db.user.count({ where: { role: "STUDENT", deletedAt: null } }),
     db.attendanceRecord.count({ where: { date: today, status: "PRESENT" } }),
     db.attendanceRecord.count({ where: { date: today } }),
     db.logbookEntry.count({ where: { deletedAt: null } }),
-    showFinance
-      ? db.invoice.findMany({ where: { deletedAt: null, carriedToInvoiceId: null }, select: { amountCents: true, paidCents: true } })
-      : null,
     db.attendanceRecord.findMany({ where: { date: { gte: weekStart, lte: today } }, select: { date: true, status: true } }),
   ]);
 
@@ -109,7 +105,7 @@ async function ManagementOverview({ principal }: { principal: Principal }) {
   return (
     <>
       <PageTitle title="Tableau de bord" subtitle="Vue d'ensemble de votre établissement" />
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-3">
         <StatCard index={0} icon="graduation" tone="sky" label="Élèves inscrits" value={String(students)} />
         <StatCard
           index={1}
@@ -120,22 +116,15 @@ async function ManagementOverview({ principal }: { principal: Principal }) {
           hint={recorded === 0 ? "Aucun appel aujourd'hui" : `${present}/${recorded} présents`}
         />
         <StatCard index={2} icon="book" tone="lilac" label="Séances au cahier de texte" value={String(homeworks)} />
-        {pending ? (
-          <StatCard index={3} icon="card" tone="mint" label="Impayés" value={formatMoney(pending.reduce((sum, i) => sum + remaining(i), 0), currency)} />
-        ) : null}
       </div>
 
-      {showFinance || hasAttendance ? (
+      {hasAttendance ? (
         <Card className="mt-6">
           <div className="mb-4 flex items-baseline justify-between">
             <h2 className="text-lg font-semibold">Présence des 7 derniers jours</h2>
             <span className="text-xs text-ink/50">taux quotidien (%)</span>
           </div>
-          {hasAttendance ? (
-            <MiniBars data={trend} tone="peach" />
-          ) : (
-            <p className="py-8 text-center text-sm text-ink/60">Aucun appel enregistré cette semaine.</p>
-          )}
+          <MiniBars data={trend} tone="peach" />
         </Card>
       ) : null}
       {copilot ? <RoiPanel actions={copilot.roi} currency={copilot.currency} /> : null}
@@ -279,10 +268,10 @@ async function AccountantOverview({ principal }: { principal: Principal }) {
   const currency = await getSchoolCurrency(principal.schoolId);
   const today = todayUtc();
   const [open, todayPayments] = await Promise.all([
-    db.invoice.findMany({ where: { deletedAt: null, carriedToInvoiceId: null }, select: { amountCents: true, paidCents: true } }),
+    db.invoice.findMany({ where: { deletedAt: null, carriedToInvoiceId: null }, select: { amountCents: true, paidCents: true, dueDate: true } }),
     db.payment.findMany({ where: { deletedAt: null, paidAt: { gte: today } }, select: { amountCents: true } }),
   ]);
-  const unpaid = open.reduce((sum, i) => sum + remaining(i), 0);
+  const split = splitOutstanding(open, today);
   const unpaidCount = open.filter((i) => remaining(i) > 0).length;
   const cashedToday = todayPayments.reduce((sum, p) => sum + p.amountCents, 0);
 
@@ -290,7 +279,14 @@ async function AccountantOverview({ principal }: { principal: Principal }) {
     <>
       <PageTitle title="Tableau de bord" subtitle="Suivi des paiements" />
       <div className="grid gap-4 sm:grid-cols-3">
-        <StatCard index={0} icon="card" tone="peach" label="Impayés" value={formatMoney(unpaid, currency)} hint={`${unpaidCount} facture${unpaidCount > 1 ? "s" : ""}`} />
+        <StatCard
+          index={0}
+          icon="card"
+          tone="peach"
+          label="Impayés"
+          value={formatMoney(split.totalCents, currency)}
+          hint={`${unpaidCount} facture${unpaidCount > 1 ? "s" : ""} · dont ${formatMoney(split.overdueCents, currency)} en retard`}
+        />
         <StatCard index={1} icon="wallet" tone="mint" label="Encaissé aujourd'hui" value={formatMoney(cashedToday, currency)} hint={`${todayPayments.length} paiement${todayPayments.length > 1 ? "s" : ""}`} />
         <StatCard index={2} icon="receipt" tone="sky" label="Reçus du jour" value={String(todayPayments.length)} />
       </div>

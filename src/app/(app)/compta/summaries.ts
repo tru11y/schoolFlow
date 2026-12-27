@@ -11,6 +11,10 @@ export interface PayerSummary {
   fee: number | null;
   balance: number;
   arrears: number;
+  /** "YYYY-MM" months with a booked monthly payment (drives the smart month dropdown). */
+  paidPeriods: string[];
+  /** "YYYY-MM" months with an unpaid invoice. */
+  unpaidPeriods: string[];
   /** Paid in advance, not yet applied to an invoice */
   credit: number;
 }
@@ -29,19 +33,31 @@ export async function loadPayerSummaries(db: ReturnType<typeof tenantPrisma>, cu
     db.gradeLevel.findMany(),
     db.invoice.findMany({
       where: { deletedAt: null, carriedToInvoiceId: null },
-      select: { studentId: true, amountCents: true, paidCents: true, dueDate: true },
+      select: { studentId: true, amountCents: true, paidCents: true, dueDate: true, period: true },
     }),
     db.payment.findMany({
       where: { deletedAt: null, kind: "TUITION" },
-      select: { studentId: true, amountCents: true, allocations: true },
+      select: { studentId: true, period: true, amountCents: true, allocations: true },
     }),
   ]);
   const fees = new Map(levels.map((l) => [l.name, l.monthlyFee]));
 
+  const paidByStudent = new Map<string, Set<string>>();
   const credits = new Map<string, number>();
   for (const p of payments) {
+    if (!p.period) continue;
+    const set = paidByStudent.get(p.studentId) ?? new Set<string>();
+    set.add(p.period);
+    paidByStudent.set(p.studentId, set);
     const unused = unusedCents({ amountCents: p.amountCents, allocations: p.allocations as Allocation[] });
     if (unused > 0) credits.set(p.studentId, (credits.get(p.studentId) ?? 0) + unused);
+  }
+  const unpaidByStudent = new Map<string, Set<string>>();
+  for (const i of invoices) {
+    if (!i.period || remaining(i) <= 0) continue;
+    const set = unpaidByStudent.get(i.studentId) ?? new Set<string>();
+    set.add(i.period);
+    unpaidByStudent.set(i.studentId, set);
   }
 
   return students.map((s) => {
@@ -55,6 +71,8 @@ export async function loadPayerSummaries(db: ReturnType<typeof tenantPrisma>, cu
       fee: fee == null ? null : fee / factor,
       balance: mine.reduce((sum, i) => sum + remaining(i), 0) / factor,
       arrears: mine.filter((i) => i.dueDate < today).reduce((sum, i) => sum + remaining(i), 0) / factor,
+      paidPeriods: [...(paidByStudent.get(s.id) ?? [])].sort(),
+      unpaidPeriods: [...(unpaidByStudent.get(s.id) ?? [])].sort(),
       credit: (credits.get(s.id) ?? 0) / factor,
     };
   });
