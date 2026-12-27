@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { ForbiddenError } from "@/core/domain/errors";
+import { can } from "@/core/domain/rbac/role";
 import { periodLabel, periodOf, statusAfterPayment } from "@/core/domain/finance/billing";
 import { toMinorUnits } from "@/core/domain/finance/money";
 import { generateMonthlyInvoices, type GenerationResult } from "@/infrastructure/billing/monthly-invoices";
@@ -20,6 +21,8 @@ export type PaymentResult =
 
 const METHODS = ["CASH", "MOBILE_MONEY", "TRANSFER", "CHEQUE"] as const;
 const reference = z.string().trim().max(80).optional().transform((v) => v || null);
+/** HTML checkbox: "on" when ticked, absent otherwise. */
+const checkbox = z.string().optional().transform((v) => v === "on");
 
 export const recordPayment = secureAction(
   {
@@ -29,12 +32,14 @@ export const recordPayment = secureAction(
     input: z.object({
       requestId: z.string().uuid(),
       studentId: z.string().uuid(),
-      /** "monthly" = mensualité (kind TUITION, one per student and month); "custom" = paiement libre (kind OTHER, no month). */
+      /** "monthly" = mensualité (kind TUITION, one per student and month); "custom" = paiement libre (kind OTHER without a month, TUITION at a custom amount with one). */
       type: z.enum(["monthly", "custom"]).default("monthly"),
       amount: z.coerce.number().positive().max(1_000_000_000),
       method: z.enum(METHODS),
-      /** "YYYY-MM" the monthly payment is for; ignored for custom payments. */
+      /** "YYYY-MM" the payment is for. A custom payment without a month is a one-off fee (inscription, tenue…). */
       period: z.string().regex(/^\d{4}-\d{2}$/).optional(),
+      /** Custom payment only: the amount becomes the student's monthly fee (editable later on the student page). */
+      setAsMonthlyFee: checkbox,
       description: z.string().trim().max(160).optional(),
       reference: reference,
     }),
@@ -44,7 +49,8 @@ export const recordPayment = secureAction(
       studentId: i.studentId,
       method: i.method,
       type: i.type,
-      period: i.type === "monthly" ? (i.period ?? null) : null,
+      period: i.period ?? null,
+      setAsMonthlyFee: i.type === "custom" && i.period !== undefined && i.setAsMonthlyFee,
       ...(data?.status === "ok"
         ? { amountCents: data.amountCents, allocations: data.allocations, alreadyRecorded: data.alreadyRecorded }
         : { outcome: data?.status }),
@@ -60,8 +66,12 @@ export const recordPayment = secureAction(
     const currency = await getSchoolCurrency(student.schoolId);
     const currentPeriod = periodOf(localParts(new Date()).date);
     // Monthly payments carry a month (default: current; at most one month ahead, matching the
-    // form's window); custom payments (inscription, tenue…) have no month and never clash.
-    const period = input.type === "custom" ? null : (input.period ?? currentPeriod);
+    // form's window); a custom payment carries one only when the form picked it, otherwise it is
+    // a one-off fee (inscription, tenue…) with no month. A month, whatever the type, is guarded
+    // below against a second payment for the same period.
+    const period = input.type === "custom" ? (input.period ?? null) : (input.period ?? currentPeriod);
+    // Changing a student's fee needs the student-management right; without it the flag is ignored.
+    const setMonthlyFee = input.type === "custom" && input.setAsMonthlyFee && period !== null && can(principal.role, "user:manage");
     if (period !== null && period > shiftPeriod(currentPeriod, 1)) {
       throw new ForbiddenError("payment:period-future");
     }
@@ -77,10 +87,10 @@ export const recordPayment = secureAction(
 
     const recorded = await recordStudentPayment({
       requestId: input.requestId, schoolId: student.schoolId, studentId: student.id,
-      kind: input.type === "custom" ? "OTHER" : "TUITION",
+      kind: period === null ? "OTHER" : "TUITION",
       amountCents: toMinorUnits(input.amount, currency), method: input.method,
       description: input.description || (period ? `Mensualité ${periodLabel(period)}` : "Paiement"),
-      reference: input.reference, recordedById: principal.userId, period: period ?? undefined,
+      reference: input.reference, recordedById: principal.userId, period: period ?? undefined, setMonthlyFee,
     });
 
     revalidatePayments(student.id);

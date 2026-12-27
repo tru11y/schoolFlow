@@ -52,7 +52,7 @@ export default async function StudentPage({ params }: { params: Promise<{ id: st
       parents: { orderBy: { position: "asc" } },
       attendances: { orderBy: { date: "desc" }, take: 30 },
       enrollments: { include: { course: true } },
-      invoices: showFinance ? { where: { deletedAt: null }, orderBy: { dueDate: "asc" } } : false,
+      invoices: showFinance ? { where: { deletedAt: null, carriedToInvoiceId: null }, orderBy: { dueDate: "asc" } } : false,
       payments: { where: { deletedAt: null }, orderBy: { paidAt: "desc" }, take: 10 },
     },
   });
@@ -225,9 +225,9 @@ export default async function StudentPage({ params }: { params: Promise<{ id: st
             <ul className="grid gap-2">
               {student.invoices.map((inv) => {
                 const status = effectiveStatus(inv, todayDate);
-                const view = inv.carriedToInvoiceId ? { label: "Reporté", tone: "info" as const } : INVOICE_VIEW[status];
+                const view = INVOICE_VIEW[status];
                 return (
-                  <li key={inv.id} className={`flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-mint/10 px-4 py-3 ${inv.carriedToInvoiceId ? "opacity-60" : ""}`}>
+                  <li key={inv.id} className={`flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-mint/10 px-4 py-3`}>
                     <div>
                       <p className="font-medium">{inv.label}</p>
                       <p className="text-xs text-ink/70">
