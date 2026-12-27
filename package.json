@@ -6,7 +6,7 @@
     "dev": "next dev --turbopack",
     "build": "next build",
     "vercel-build": "if [ \"$VERCEL_ENV\" = \"production\" ]; then npm run db:deploy:direct; fi && next build",
-    "db:deploy:direct": "DATABASE_URL=$(printf %s \"$DATABASE_URL\" | sed 's/-pooler//') prisma migrate deploy",
+    "db:deploy:direct": "PRISMA_SCHEMA_DISABLE_ADVISORY_LOCK=1 DATABASE_URL=$(printf %s \"$DATABASE_URL\" | sed 's/-pooler//') prisma migrate deploy",
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
