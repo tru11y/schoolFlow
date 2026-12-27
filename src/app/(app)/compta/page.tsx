@@ -16,6 +16,7 @@ import { DangerZone } from "./danger-zone";
 import { GenerateInvoices } from "./generate-invoices";
 import { InvoiceRowActions } from "./invoice-row-actions";
 import { PaymentRowActions } from "./payment-row-actions";
+import { isSortKey, sortInvoiceRows, type SortDir, type SortKey } from "./invoice-sort";
 import { groupPayments, isPeriodParam, paymentPeriods } from "./payment-groups";
 import { loadPayerSummaries } from "./summaries";
 
@@ -41,9 +42,11 @@ const matches = (filter: string | undefined, status: InvoiceStatusValue) =>
   (filter === "partial" && status === "PARTIAL") ||
   (filter === "unpaid" && (status === "PENDING" || status === "OVERDUE"));
 
-export default async function ComptaPage({ searchParams }: { searchParams: Promise<{ status?: string; period?: string; level?: string }> }) {
+export default async function ComptaPage({ searchParams }: { searchParams: Promise<{ status?: string; period?: string; level?: string; sort?: string; dir?: string }> }) {
   const principal = await requirePagePermission("finance:read");
-  const { status: filter, period: rawPeriod, level: rawLevel } = await searchParams;
+  const { status: filter, period: rawPeriod, level: rawLevel, sort: rawSort, dir: rawDir } = await searchParams;
+  const sortKey: SortKey | undefined = isSortKey(rawSort) ? rawSort : undefined;
+  const sortDir: SortDir = rawDir === "desc" ? "desc" : "asc";
   const canWrite = can(principal.role, "finance:write");
   const canManagePayments = can(principal.role, "payment:manage");
   const canManageInvoices = can(principal.role, "invoice:manage");
@@ -107,7 +110,7 @@ export default async function ComptaPage({ searchParams }: { searchParams: Promi
     carried: inv.carriedToInvoiceId !== null,
     customFee: inv.student.profile?.monthlyFeeCents != null,
   }));
-  const visible = rows.filter((r) => r.carried || matches(filter, r.status));
+  const visible = sortInvoiceRows(rows.filter((r) => r.carried || matches(filter, r.status)), sortKey, sortDir);
 
   // Stats come from the untruncated set, not the 500-row display list.
   const split = splitOutstanding(invoiceStats, today);
@@ -126,12 +129,25 @@ export default async function ComptaPage({ searchParams }: { searchParams: Promi
   const filterLabel = [period ? periodLabel(period) : "tous les mois", level ?? "tous les niveaux"].join(" · ");
 
   // Builds a /compta href that keeps the current filters unless overridden.
-  const comptaHref = (overrides: { status?: string; period?: string; level?: string }) => {
-    const merged: Record<string, string | undefined> = { status: filter, period, level, ...overrides };
+  const comptaHref = (overrides: { status?: string; period?: string; level?: string; sort?: string; dir?: string }) => {
+    const merged: Record<string, string | undefined> = { status: filter, period, level, sort: sortKey, dir: sortKey ? sortDir : undefined, ...overrides };
     const params = new URLSearchParams();
     for (const [key, value] of Object.entries(merged)) if (value) params.set(key, value);
     const qs = params.toString();
     return qs ? `/compta?${qs}` : "/compta";
+  };
+
+  const SortHeader = ({ label, sortKey: key, align }: { label: string; sortKey: SortKey; align: "left" | "right" }) => {
+    const active = sortKey === key;
+    const nextDir = active && sortDir === "asc" ? "desc" : "asc";
+    return (
+      <th scope="col" aria-sort={active ? (sortDir === "asc" ? "ascending" : "descending") : "none"} className={`px-4 py-3 font-medium ${align === "right" ? "text-right" : ""}`}>
+        <Link href={comptaHref({ sort: key, dir: nextDir })} className="inline-flex items-center gap-1 rounded-lg outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-accent">
+          {label}
+          <span aria-hidden>{active ? (sortDir === "asc" ? "▲" : "▼") : "↕"}</span>
+        </Link>
+      </th>
+    );
   };
 
   // Payments classified by payment month (newest first), then by level inside each month.
@@ -267,13 +283,13 @@ export default async function ComptaPage({ searchParams }: { searchParams: Promi
           <caption className="sr-only">Liste des factures</caption>
           <thead className="text-ink/70">
             <tr>
-              <th scope="col" className="px-4 py-3 font-medium">Élève</th>
-              <th scope="col" className="px-4 py-3 font-medium">Libellé</th>
-              <th scope="col" className="px-4 py-3 font-medium">Échéance</th>
-              <th scope="col" className="px-4 py-3 text-right font-medium">Montant dû</th>
-              <th scope="col" className="px-4 py-3 text-right font-medium">Payé</th>
-              <th scope="col" className="px-4 py-3 text-right font-medium">Reste</th>
-              <th scope="col" className="px-4 py-3 font-medium">Statut</th>
+              <SortHeader label="Élève" sortKey="student" align="left" />
+              <SortHeader label="Libellé" sortKey="label" align="left" />
+              <SortHeader label="Échéance" sortKey="due" align="left" />
+              <SortHeader label="Montant dû" sortKey="amount" align="right" />
+              <SortHeader label="Payé" sortKey="paid" align="right" />
+              <SortHeader label="Reste" sortKey="remaining" align="right" />
+              <SortHeader label="Statut" sortKey="status" align="left" />
               <th scope="col" className="px-4 py-3 text-right font-medium">Action</th>
             </tr>
           </thead>
