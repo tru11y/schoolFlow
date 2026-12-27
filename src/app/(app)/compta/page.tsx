@@ -84,7 +84,7 @@ export default async function ComptaPage({ searchParams }: { searchParams: Promi
       where: { deletedAt: null, ...scopeWhere },
       orderBy: { paidAt: "desc" },
       take: 500,
-      include: { student: { select: { firstName: true, lastName: true, profile: { select: { level: true } } } } },
+      include: { student: { select: { firstName: true, lastName: true, profile: { select: { level: true, monthlyFeeCents: true } } } } },
     }),
     db.payment.aggregate({ _sum: { amountCents: true }, where: { deletedAt: null, ...scopeWhere, paidAt: { gte: monthStart } } }),
     canWrite ? loadPayerSummaries(db, currency) : Promise.resolve([]),
@@ -410,7 +410,10 @@ export default async function ComptaPage({ searchParams }: { searchParams: Promi
                 <div key={p.id} className="rounded-3xl bg-surface p-4 shadow-soft ring-1 ring-ink/5">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <p className="font-medium">{p.student.firstName} {p.student.lastName}</p>
+                      <p className="font-medium">
+                        {p.student.firstName} {p.student.lastName}
+                        {p.student.profile?.monthlyFeeCents != null ? <> <Badge tone="info">Tarif perso</Badge></> : null}
+                      </p>
                       <p className="truncate text-xs text-ink/70">{p.student.profile?.level ?? "—"} · {p.description}</p>
                     </div>
                     <span className="shrink-0 font-medium tabular-nums">{formatMoney(p.amountCents, currency)}</span>
@@ -458,7 +461,10 @@ export default async function ComptaPage({ searchParams }: { searchParams: Promi
                 {g.rows.map((p) => (
                   <tr key={p.id} className="border-t border-ink/10">
                     <td className="px-4 py-3 tabular-nums">{p.paidAt.toLocaleDateString("fr-FR")}</td>
-                    <td className="px-4 py-3">{p.student.firstName} {p.student.lastName}</td>
+                    <td className="px-4 py-3">
+                      {p.student.firstName} {p.student.lastName}
+                      {p.student.profile?.monthlyFeeCents != null ? <> <Badge tone="info">Tarif perso</Badge></> : null}
+                    </td>
                     <td className="px-4 py-3">{p.student.profile?.level ?? "—"}</td>
                     <td className="px-4 py-3">{p.description}</td>
                     <td className="px-4 py-3">{METHOD_LABELS[p.method]}</td>
