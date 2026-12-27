@@ -1,0 +1,65 @@
+import { describe, expect, it } from "vitest";
+import { toCsv } from "@/core/domain/export/csv";
+import { amountCell, buildPaymentsSheet, type ExportedPayment } from "./payments-export";
+
+const payment = (over: Partial<ExportedPayment> = {}): ExportedPayment => ({
+  id: "p1",
+  paidAt: new Date("2026-03-10T10:00:00Z"),
+  period: "2026-03",
+  kind: "TUITION",
+  amountCents: 15000,
+  method: "CASH",
+  description: "Mensualité mars",
+  reference: null,
+  customAmount: false,
+  student: { firstName: "Awa", lastName: "Diallo", profile: { level: "6e" } },
+  recordedBy: { firstName: "Marc", lastName: "Kone" },
+  ...over,
+});
+
+describe("buildPaymentsSheet", () => {
+  it("lists every column, with the amount as a number and the recorder's name", () => {
+    const { headers, rows } = buildPaymentsSheet([payment()], "FCFA");
+    expect(headers).toHaveLength(11);
+    expect(headers[7]).toBe("Montant (FCFA)");
+    expect(rows[0]).toEqual(["2026-03-10", "Diallo Awa", "6e", "2026-03", "Scolarité", "Mensualité mars", "Espèces", 15000, "p1", "Non", "Marc Kone"]);
+    expect(rows[0]).toHaveLength(headers.length);
+  });
+
+  it("flags custom-amount payments and one-off fees", () => {
+    const { rows } = buildPaymentsSheet([payment({ customAmount: true }), payment({ kind: "OTHER", period: null })], "FCFA");
+    expect(rows.map((r) => r[9])).toEqual(["Oui", "Non"]);
+    expect(rows[1]![4]).toBe("Autre frais");
+  });
+
+  it("filters by month, falling back to the paid date for legacy rows without one", () => {
+    const legacy = payment({ id: "p2", period: null, paidAt: new Date("2026-04-05T10:00:00Z") });
+    const { rows } = buildPaymentsSheet([payment(), legacy], "FCFA", { period: "2026-04" });
+    expect(rows.map((r) => r[8])).toEqual(["p2"]);
+  });
+
+  it("filters by level", () => {
+    const other = payment({ id: "p3", student: { firstName: "Ali", lastName: "Sy", profile: { level: "5e" } } });
+    expect(buildPaymentsSheet([payment(), other], "FCFA", { level: "5e" }).rows).toHaveLength(1);
+  });
+
+  it("keeps the reference when set and shows no level for a student without profile", () => {
+    const { rows } = buildPaymentsSheet([payment({ reference: "REC-9", student: { firstName: "A", lastName: "B", profile: null } })], "FCFA");
+    expect(rows[0]![8]).toBe("REC-9");
+    expect(rows[0]![2]).toBe("");
+  });
+});
+
+describe("amountCell", () => {
+  it("scales by the currency exponent", () => {
+    expect(amountCell(15000, "FCFA")).toBe(15000);
+    expect(amountCell(12050, "EUR")).toBe(120.5);
+  });
+});
+
+describe("payments CSV", () => {
+  it("writes a number cell with a decimal comma and a negative amount as a number", () => {
+    const csv = toCsv(["Montant"], [[amountCell(12050, "EUR")], [amountCell(-500, "EUR")]]);
+    expect(csv).toContain("\r\n120,5\r\n-5\r\n");
+  });
+});
