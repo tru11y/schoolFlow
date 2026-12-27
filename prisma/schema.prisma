@@ -373,6 +373,8 @@ model Payment {
   period       String?
   /// "TUITION" settles invoices (any surplus is an advance); "OTHER" is a one-off fee with its own invoice.
   kind         String        @default("TUITION")
+  /// Recorded as a "paiement personnalisé" (amount typed by hand for a month) rather than a plain monthly payment.
+  customAmount Boolean       @default(false)
   createdAt    DateTime      @default(now())
   updatedAt    DateTime      @default(now()) @updatedAt
   /// Soft delete: the row stays for the audit trail but no longer counts anywhere.
