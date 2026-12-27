@@ -56,5 +56,12 @@ export interface TokenCodec {
 export interface RateLimiter {
   /** Counts one attempt for `key`. */
   consume(key: string): Promise<{ allowed: boolean; retryAfterSec: number }>;
+  /**
+   * Reads the bucket state for `key` WITHOUT counting an attempt. Used to reject
+   * requests against an already-exhausted bucket before doing expensive work such
+   * as password hashing. Implementations must not mutate the bucket (no write,
+   * no expiry compaction that persists), so repeated peeks are free.
+   */
+  peek(key: string): Promise<{ allowed: boolean; retryAfterSec: number }>;
   reset(key: string): Promise<void>;
 }

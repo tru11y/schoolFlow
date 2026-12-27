@@ -96,6 +96,40 @@ describe("LoginUseCase", () => {
     await expect(login.execute({ email: "t@x.fr", password: "good", ...ctx })).rejects.toBeInstanceOf(RateLimitedError);
     expect(audit.at(-1)?.action).toBe("auth.login.rate_limited");
   });
+
+  it("does not throttle a shared IP: successful logins never consume the IP bucket", async () => {
+    const hasher = fakeHasher();
+    const sessions = new SessionService(fakeSessionRepo(), new Sha256TokenCodec());
+    const login = new LoginUseCase(
+      { findActiveByEmail: async (e) => (e === "t@x.fr" ? user : null), updatePasswordHash: async () => {} },
+      hasher,
+      sessions,
+      { perAccount: new MemoryRateLimiter(5, 60_000), perIp: new MemoryRateLimiter(2, 60_000) },
+      { record: async () => {} },
+    );
+    // More successful logins than the IP cap (2): successes don't touch the IP bucket, so none is blocked.
+    for (let i = 0; i < 5; i++) {
+      await expect(login.execute({ email: "t@x.fr", password: "good", ...ctx })).resolves.toMatchObject({ token: expect.any(String) });
+    }
+  });
+
+  it("keeps IP failures counted across the attacker's own successful logins", async () => {
+    const hasher = fakeHasher();
+    const sessions = new SessionService(fakeSessionRepo(), new Sha256TokenCodec());
+    const login = new LoginUseCase(
+      { findActiveByEmail: async (e) => (e === "t@x.fr" ? user : null), updatePasswordHash: async () => {} },
+      hasher,
+      sessions,
+      { perAccount: new MemoryRateLimiter(50, 60_000), perIp: new MemoryRateLimiter(2, 60_000) },
+      { record: async () => {} },
+    );
+    // The attacker holds one valid account (t@x.fr/good) and sprays another one.
+    await expect(login.execute({ email: "victim@x.fr", password: "x", ...ctx })).rejects.toBeInstanceOf(InvalidCredentialsError);
+    await expect(login.execute({ email: "t@x.fr", password: "good", ...ctx })).resolves.toBeDefined();
+    await expect(login.execute({ email: "victim@x.fr", password: "y", ...ctx })).rejects.toBeInstanceOf(InvalidCredentialsError);
+    // IP cap (2 failures) reached: even the attacker's own valid login is now refused.
+    await expect(login.execute({ email: "t@x.fr", password: "good", ...ctx })).rejects.toBeInstanceOf(RateLimitedError);
+  });
 });
 
 describe("SessionService", () => {

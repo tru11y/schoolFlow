@@ -3,8 +3,8 @@ import { LoginUseCase } from "@/core/application/auth/login";
 import { SessionService } from "@/core/application/auth/session-service";
 import { PrismaAuditRepository } from "@/infrastructure/audit/prisma-audit-repository";
 import { Argon2Hasher } from "@/infrastructure/auth/argon2-hasher";
-import { MemoryRateLimiter } from "@/infrastructure/auth/memory-rate-limiter";
 import { PrismaSessionRepository, PrismaUserRepository } from "@/infrastructure/auth/prisma-auth-repositories";
+import { PrismaRateLimiter } from "@/infrastructure/auth/prisma-rate-limiter";
 import { Sha256TokenCodec } from "@/infrastructure/auth/token-codec";
 import { env } from "@/infrastructure/env/env";
 
@@ -17,9 +17,10 @@ function build() {
     new PrismaUserRepository(),
     new Argon2Hasher(),
     sessions,
+    // Postgres-backed: counters must be shared across serverless instances and cold starts.
     {
-      perAccount: new MemoryRateLimiter(e.AUTH_LOGIN_MAX_ATTEMPTS, windowMs),
-      perIp: new MemoryRateLimiter(e.AUTH_LOGIN_IP_MAX_ATTEMPTS, windowMs),
+      perAccount: new PrismaRateLimiter(e.AUTH_LOGIN_MAX_ATTEMPTS, windowMs),
+      perIp: new PrismaRateLimiter(e.AUTH_LOGIN_IP_MAX_ATTEMPTS, windowMs),
     },
     audit,
   );
@@ -28,7 +29,7 @@ function build() {
 
 const g = globalThis as unknown as { __container?: ReturnType<typeof build> };
 
-/** Composition root. Cached on globalThis so rate-limiter state survives HMR and module re-evaluation. */
+/** Composition root. Cached on globalThis to survive HMR and module re-evaluation. */
 export function container() {
   return (g.__container ??= build());
 }

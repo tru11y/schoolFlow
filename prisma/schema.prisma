@@ -556,3 +556,13 @@ model CollectionSheet {
   @@index([schoolId, generatedAt])
   @@map("collection_sheets")
 }
+
+/// Login rate-limit buckets, shared across serverless instances (see PrismaRateLimiter).
+/// Expired rows are reused lazily on the next consume; no background cleanup.
+model RateLimitBucket {
+  key     String   @id
+  count   Int      @default(0)
+  resetAt DateTime
+
+  @@map("rate_limit_buckets")
+}
