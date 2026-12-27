@@ -58,9 +58,19 @@ export default async function ComptaPage({ searchParams }: { searchParams: Promi
   const scope = await financeStudentScope(db, principal);
   const scopeWhere = studentScopeWhere(scope);
 
-  const [invoices, invoiceStats, payments, collected, summaries, levelRows] = await Promise.all([
+  // Month ("YYYY-MM") and class-level filters, applied to invoices and payments alike.
+  const periodParam = isPeriodParam(rawPeriod) ? rawPeriod : undefined;
+  const levelParam = rawLevel || undefined;
+  const invoiceWhere = {
+    deletedAt: null,
+    ...scopeWhere,
+    ...(periodParam ? { period: periodParam } : {}),
+    ...(levelParam ? { student: { profile: { level: levelParam } } } : {}),
+  };
+
+  const [invoices, invoiceStats, payments, collected, summaries, levelRows, invoicePeriodRows] = await Promise.all([
     db.invoice.findMany({
-      where: { deletedAt: null, ...scopeWhere },
+      where: invoiceWhere,
       orderBy: [{ dueDate: "desc" }, { createdAt: "desc" }],
       take: 500,
       include: { student: { select: { firstName: true, lastName: true, profile: { select: { monthlyFeeCents: true } } } } },
@@ -68,8 +78,8 @@ export default async function ComptaPage({ searchParams }: { searchParams: Promi
     // Untruncated lightweight rows feeding every stat card, so totals are exact beyond
     // the 500-invoice display cap. Carried invoices are excluded from all totals.
     db.invoice.findMany({
-      where: { deletedAt: null, carriedToInvoiceId: null, ...scopeWhere },
-      select: { amountCents: true, paidCents: true, dueDate: true },
+      where: { ...invoiceWhere, carriedToInvoiceId: null },
+      select: { amountCents: true, paidCents: true, dueDate: true, studentId: true },
     }),
     db.payment.findMany({
       where: { deletedAt: null, ...scopeWhere },
@@ -83,6 +93,11 @@ export default async function ComptaPage({ searchParams }: { searchParams: Promi
       where: { status: "ACTIVE", ...(scope.all ? {} : { userId: { in: scope.studentIds } }) },
       select: { level: true },
       distinct: ["level"],
+    }),
+    db.invoice.findMany({
+      where: { deletedAt: null, period: { not: null }, ...scopeWhere },
+      select: { period: true },
+      distinct: ["period"],
     }),
   ]);
 
@@ -100,9 +115,15 @@ export default async function ComptaPage({ searchParams }: { searchParams: Promi
 
   // Payment filters: month ("YYYY-MM") and class level, both clamped to the available choices.
   const levels = levelRows.map((l) => l.level).sort((a, b) => a.localeCompare(b));
-  const periods = paymentPeriods(payments);
-  const period = isPeriodParam(rawPeriod) && periods.includes(rawPeriod) ? rawPeriod : undefined;
-  const level = rawLevel && levels.includes(rawLevel) ? rawLevel : undefined;
+  const periods = [...new Set([...paymentPeriods(payments), ...invoicePeriodRows.flatMap((r) => (r.period ? [r.period] : []))])].sort((a, b) => b.localeCompare(a));
+  const period = periodParam && periods.includes(periodParam) ? periodParam : undefined;
+  const level = levelParam && levels.includes(levelParam) ? levelParam : undefined;
+
+  // Exact paid-vs-total count for the selected month/level (untruncated invoice set).
+  const studentsWithBalance = new Set(invoiceStats.filter((i) => remaining(i) > 0).map((i) => i.studentId)).size;
+  const totalStudents = new Set(invoiceStats.map((i) => i.studentId)).size;
+  const paidStudents = totalStudents - studentsWithBalance;
+  const filterLabel = [period ? periodLabel(period) : "tous les mois", level ?? "tous les niveaux"].join(" · ");
 
   // Builds a /compta href that keeps the current filters unless overridden.
   const comptaHref = (overrides: { status?: string; period?: string; level?: string }) => {
@@ -131,7 +152,7 @@ export default async function ComptaPage({ searchParams }: { searchParams: Promi
         </div>
       </div>
 
-      <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+      <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard index={0} icon="wallet" tone="mint" label="Encaissé ce mois" value={formatMoney(collected._sum.amountCents ?? 0, currency)} />
         <StatCard
           index={1}
@@ -149,8 +170,51 @@ export default async function ComptaPage({ searchParams }: { searchParams: Promi
           value={recovery.rate === null ? "—" : `${recovery.rate} %`}
           hint={`${formatMoney(recovery.collectedCents, currency)} encaissé / ${formatMoney(recovery.billedCents, currency)} facturé`}
         />
+        <StatCard
+          index={3}
+          icon="graduation"
+          tone="lilac"
+          label="Élèves à jour"
+          value={`${paidStudents} / ${totalStudents}`}
+          hint={filterLabel}
+        />
       </div>
 
+            <form method="get" action="/compta" aria-label="Filtrer par mois et par niveau" className="mb-4 flex flex-wrap items-end gap-3">
+        {filter ? <input type="hidden" name="status" value={filter} /> : null}
+        <label className="grid gap-1 text-sm">
+          <span className="text-xs text-ink/60">Mois</span>
+          <select
+            name="period"
+            defaultValue={period ?? ""}
+            className="min-h-9 rounded-2xl bg-surface px-3 py-2 text-sm outline-none ring-1 ring-ink/15 focus-visible:ring-2 focus-visible:ring-accent"
+          >
+            <option value="">Tous les mois</option>
+            {periods.map((p) => (
+              <option key={p} value={p}>{periodLabel(p)}</option>
+            ))}
+          </select>
+        </label>
+        <label className="grid gap-1 text-sm">
+          <span className="text-xs text-ink/60">Niveau</span>
+          <select
+            name="level"
+            defaultValue={level ?? ""}
+            className="min-h-9 rounded-2xl bg-surface px-3 py-2 text-sm outline-none ring-1 ring-ink/15 focus-visible:ring-2 focus-visible:ring-accent"
+          >
+            <option value="">Tous les niveaux</option>
+            {levels.map((l) => (
+              <option key={l} value={l}>{l}</option>
+            ))}
+          </select>
+        </label>
+        <button
+          type="submit"
+          className="min-h-9 rounded-2xl bg-accent px-4 py-2 text-sm font-medium text-canvas outline-none transition focus-visible:ring-2 focus-visible:ring-accent active:scale-95"
+        >
+          Filtrer
+        </button>
+      </form>
       <nav aria-label="Filtrer par statut" className="mb-4 flex gap-2 overflow-x-auto pb-1">
         {FILTERS.map((f) => (
           <Link
@@ -271,41 +335,6 @@ export default async function ComptaPage({ searchParams }: { searchParams: Promi
         <ExportButton resource="payments" params={{ period, level }} label="Exporter les paiements" />
       </div>
 
-      <form method="get" action="/compta" aria-label="Filtrer les paiements" className="mb-4 flex flex-wrap items-end gap-3">
-        {filter ? <input type="hidden" name="status" value={filter} /> : null}
-        <label className="grid gap-1 text-sm">
-          <span className="text-xs text-ink/60">Mois</span>
-          <select
-            name="period"
-            defaultValue={period ?? ""}
-            className="min-h-9 rounded-2xl bg-surface px-3 py-2 text-sm outline-none ring-1 ring-ink/15 focus-visible:ring-2 focus-visible:ring-accent"
-          >
-            <option value="">Tous les mois</option>
-            {periods.map((p) => (
-              <option key={p} value={p}>{periodLabel(p)}</option>
-            ))}
-          </select>
-        </label>
-        <label className="grid gap-1 text-sm">
-          <span className="text-xs text-ink/60">Niveau</span>
-          <select
-            name="level"
-            defaultValue={level ?? ""}
-            className="min-h-9 rounded-2xl bg-surface px-3 py-2 text-sm outline-none ring-1 ring-ink/15 focus-visible:ring-2 focus-visible:ring-accent"
-          >
-            <option value="">Tous les niveaux</option>
-            {levels.map((l) => (
-              <option key={l} value={l}>{l}</option>
-            ))}
-          </select>
-        </label>
-        <button
-          type="submit"
-          className="min-h-9 rounded-2xl bg-accent px-4 py-2 text-sm font-medium text-canvas outline-none transition focus-visible:ring-2 focus-visible:ring-accent active:scale-95"
-        >
-          Filtrer
-        </button>
-      </form>
       {/* Mobile: payment cards grouped by period */}
       <div className="grid gap-4 sm:hidden">
         {paymentGroups.map((g) => (
