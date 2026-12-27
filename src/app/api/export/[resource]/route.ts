@@ -146,10 +146,10 @@ const RESOURCES: Record<string, Resource> = {
           (!level || p.student.profile?.level === level),
       );
       return {
-        headers: ["Date", "Élève", "Niveau", "Mois", "Description", "Mode", "Montant", "Référence", "Enregistré par"],
+        headers: ["Date", "Élève", "Niveau", "Mois", "Type", "Description", "Mode", "Montant", "Référence", "Enregistré par"],
         rows: filtered.map((p) => [
-          p.paidAt, `${p.student.lastName} ${p.student.firstName}`, p.student.profile?.level ?? "",
-          p.period ?? periodOf(localParts(p.paidAt).date), p.description,
+          localParts(p.paidAt).date, `${p.student.lastName} ${p.student.firstName}`, p.student.profile?.level ?? "",
+          p.period ?? periodOf(localParts(p.paidAt).date), p.kind === "OTHER" ? "Autre frais" : "Scolarité", p.description,
           METHOD[p.method], formatMoney(p.amountCents, currency, "code"), p.reference ?? p.id,
           `${p.recordedBy.firstName} ${p.recordedBy.lastName}`,
         ]),
