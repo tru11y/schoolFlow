@@ -1,12 +1,13 @@
 import { localParts } from "@/core/domain/attendance/policy";
 import { effectiveStatus, periodOf, remaining } from "@/core/domain/finance/billing";
 import { buildCollectionSheet } from "@/infrastructure/billing/collection-sheet";
-import { CURRENCIES, formatMoney } from "@/core/domain/finance/money";
+import { formatMoney } from "@/core/domain/finance/money";
 import { ForbiddenError } from "@/core/domain/errors";
 import { financeStudentScope } from "@/core/application/finance/student-scope";
 import { loadReadableLevels } from "@/app/(app)/cahier-de-texte/scopes";
 import { listLevels } from "@/infrastructure/db/levels";
 import { toCsv } from "@/core/domain/export/csv";
+import { buildPaymentsSheet } from "@/core/application/finance/payments-export";
 import { ROLES, type Permission, type Role } from "@/core/domain/rbac/role";
 import { ROLE_LABELS } from "@/core/domain/rbac/user-management";
 import { ENROLLMENT_STATUSES, STATUS_LABELS, type EnrollmentStatusValue } from "@/core/domain/students/student";
@@ -31,7 +32,6 @@ interface Resource {
 }
 
 const INVOICE_STATUS = { PAID: "Payée", PARTIAL: "Partielle", PENDING: "Impayée", OVERDUE: "En retard" } as const;
-const METHOD = { CASH: "Espèces", MOBILE_MONEY: "Mobile Money", TRANSFER: "Virement", CHEQUE: "Chèque" } as const;
 const ATTENDANCE = { PRESENT: "Présent", ABSENT: "Absent", LATE: "Retard" } as const;
 
 const isStatus = (v: string | undefined): v is EnrollmentStatusValue => ENROLLMENT_STATUSES.some((s) => s === v);
@@ -43,9 +43,6 @@ const severityOf = (m: unknown): string =>
 /** Classes this person may read: own class for students, children's for parents, assigned for teachers, all for admins. */
 const readableLevels = async (db: Db, principal: Principal) =>
   loadReadableLevels(db, principal, (await listLevels(db)).map((l) => l.name));
-
-/** Amount as a real number in major units; toCsv writes numbers with a decimal comma. */
-const amountCell = (cents: number, currency: keyof typeof CURRENCIES): number => cents / 10 ** CURRENCIES[currency].exponent;
 
 const RESOURCES: Record<string, Resource> = {
   students: {
@@ -143,21 +140,7 @@ const RESOURCES: Record<string, Resource> = {
           recordedBy: { select: { firstName: true, lastName: true } },
         },
       });
-      const filtered = payments.filter(
-        (p) =>
-          (!period || (p.period ?? periodOf(localParts(p.paidAt).date)) === period) &&
-          (!level || p.student.profile?.level === level),
-      );
-      return {
-        headers: ["Date", "Élève", "Niveau", "Mois", "Type", "Description", "Mode", `Montant (${currency})`, "Référence", "Montant perso", "Enregistré par"],
-        rows: filtered.map((p) => [
-          localParts(p.paidAt).date, `${p.student.lastName} ${p.student.firstName}`, p.student.profile?.level ?? "",
-          p.period ?? periodOf(localParts(p.paidAt).date), p.kind === "OTHER" ? "Autre frais" : "Scolarité", p.description,
-          METHOD[p.method], amountCell(p.amountCents, currency), p.reference ?? p.id,
-          p.customAmount ? "Oui" : "Non",
-          `${p.recordedBy.firstName} ${p.recordedBy.lastName}`,
-        ]),
-      };
+      return buildPaymentsSheet(payments, currency, { period, level });
     },
   },
   collections: {
