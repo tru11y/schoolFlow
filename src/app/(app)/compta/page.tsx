@@ -24,24 +24,17 @@ import { loadPayerSummaries } from "./summaries";
 const FILTERS = [
   { key: "", label: "Tous" },
   { key: "paid", label: "Payé" },
-  { key: "partial", label: "Partiel" },
-  { key: "unpaid", label: "Impayé / En retard" },
+  { key: "unpaid", label: "Non payé" },
 ] as const;
 
-const STATUS_VIEW: Record<InvoiceStatusValue, { label: string; tone: "success" | "info" | "warning" | "danger" }> = {
-  PAID: { label: "Payée", tone: "success" },
-  PARTIAL: { label: "Partielle", tone: "info" },
-  PENDING: { label: "Impayée", tone: "warning" },
-  OVERDUE: { label: "En retard", tone: "danger" },
-};
+const PAID_VIEW = { label: "Payé", tone: "success" } as const;
+const UNPAID_VIEW = { label: "Non payé", tone: "danger" } as const;
+const statusView = (status: InvoiceStatusValue) => (status === "PAID" ? PAID_VIEW : UNPAID_VIEW);
 
 const METHOD_LABELS = { CASH: "Espèces", MOBILE_MONEY: "Mobile Money", TRANSFER: "Virement", CHEQUE: "Chèque" } as const;
 
 const matches = (filter: string | undefined, status: InvoiceStatusValue) =>
-  !filter ||
-  (filter === "paid" && status === "PAID") ||
-  (filter === "partial" && status === "PARTIAL") ||
-  (filter === "unpaid" && (status === "PENDING" || status === "OVERDUE"));
+  filter === "paid" ? status === "PAID" : filter === "unpaid" ? status !== "PAID" : true;
 
 export default async function ComptaPage({ searchParams }: { searchParams: Promise<{ status?: string; period?: string; level?: string; sort?: string; dir?: string }> }) {
   const principal = await requirePagePermission("finance:read");
@@ -111,7 +104,7 @@ export default async function ComptaPage({ searchParams }: { searchParams: Promi
     carried: inv.carriedToInvoiceId !== null,
     customFee: inv.student.profile?.monthlyFeeCents != null,
   }));
-  const visible = sortInvoiceRows(rows.filter((r) => r.carried || matches(filter, r.status)), sortKey, sortDir);
+  const visible = sortInvoiceRows(rows.filter((r) => matches(filter, r.status)), sortKey, sortDir);
 
   // Stats come from the untruncated set, not the 500-row display list.
   const split = splitOutstanding(invoiceStats, today);
@@ -253,7 +246,7 @@ export default async function ComptaPage({ searchParams }: { searchParams: Promi
                 </p>
                 <p className="truncate text-xs text-ink/70">{inv.label} · {inv.dueDate.toLocaleDateString("fr-FR")}</p>
               </div>
-              {carried ? <Badge tone="info">Reporté</Badge> : <Badge tone={STATUS_VIEW[status].tone}>{STATUS_VIEW[status].label}</Badge>}
+              <Badge tone={statusView(status).tone}>{statusView(status).label}</Badge>
             </div>
             <dl className="mt-3 grid grid-cols-3 gap-2 text-sm tabular-nums">
               <div><dt className="text-xs text-ink/60">Dû</dt><dd>{formatMoney(inv.amountCents, currency)}</dd></div>
@@ -306,7 +299,7 @@ export default async function ComptaPage({ searchParams }: { searchParams: Promi
                 <td className="px-4 py-3 text-right tabular-nums">{formatMoney(inv.paidCents, currency)}</td>
                 <td className="px-4 py-3 text-right tabular-nums">{carried ? "—" : formatMoney(remaining(inv), currency)}</td>
                 <td className="px-4 py-3">
-                  {carried ? <Badge tone="info">Reporté</Badge> : <Badge tone={STATUS_VIEW[status].tone}>{STATUS_VIEW[status].label}</Badge>}
+                  <Badge tone={statusView(status).tone}>{statusView(status).label}</Badge>
                 </td>
                 <td className="px-4 py-3 text-right">
                   <div className="flex items-center justify-end gap-1">
