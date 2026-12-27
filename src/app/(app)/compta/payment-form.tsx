@@ -215,10 +215,9 @@ export function PaymentForm({ students, currency, defaultDescription, currentPer
           </span>
         </label>
       ) : null}
-      <label className="grid gap-1 text-sm">Description
+      <label className="grid gap-1 text-sm">Description (optionnel)
         <input
           name="description"
-          required
           maxLength={160}
           value={description}
           onChange={(e) => { setDescription(e.target.value); setDescriptionTouched(true); }}
