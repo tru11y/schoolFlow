@@ -119,6 +119,8 @@ export interface NewPayment {
   recordedById: string;
   /** "YYYY-MM" the TUITION payment is declared for (arrears month chosen in the form); defaults to the current month. OTHER payments are always month-less. */
   period?: string;
+  /** TUITION only: the amount becomes the student's monthly fee, and the unpaid invoice of `period` is re-priced to it. */
+  setMonthlyFee?: boolean;
 }
 
 export interface RecordedPayment {
@@ -155,6 +157,22 @@ export function recordStudentPayment(input: NewPayment, now: Date = new Date()):
       });
       return { invoiceId: id, amountCents: cents };
     };
+
+    if (input.setMonthlyFee && input.kind === "TUITION") {
+      const { count } = await tx.studentProfile.updateMany({ where: { userId: studentId, schoolId }, data: { monthlyFeeCents: amountCents } });
+      const invoice = count === 0 ? null : await tx.invoice.findFirst({
+        where: { studentId, schoolId, period: input.period ?? period, deletedAt: null, carriedToInvoiceId: null },
+        select: { id: true, amountCents: true, paidCents: true, carriedOverCents: true, dueDate: true },
+      });
+      // Only an invoice still open is re-priced; a settled one keeps its amount.
+      if (invoice && invoice.paidCents < invoice.amountCents && invoice.paidCents <= amountCents + invoice.carriedOverCents) {
+        const repriced = { amountCents: amountCents + invoice.carriedOverCents, paidCents: invoice.paidCents, dueDate: invoice.dueDate };
+        await tx.invoice.update({
+          where: { id: invoice.id },
+          data: { amountCents: repriced.amountCents, status: statusAfterPayment(repriced, today) },
+        });
+      }
+    }
 
     let allocations: Allocation[];
     let creditCents = 0;

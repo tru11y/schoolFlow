@@ -32,6 +32,8 @@ const fmt = (n: number, currency: string) => `${n.toLocaleString("fr-FR")} ${cur
 
 const suggestedAmount = (s: PayerSummary) => String(s.balance > 0 ? s.balance : (s.fee ?? ""));
 
+const customDescription = (p: string) => (p ? `Mensualité ${periodLabel(p)} (montant personnalisé)` : "");
+
 const TYPE_TONES = {
   on: "bg-accent font-medium text-canvas",
   off: "bg-surface hover:bg-raised",
@@ -51,6 +53,7 @@ export function PaymentForm({ students, currency, defaultDescription, currentPer
   const [amountTouched, setAmountTouched] = useState(false);
   const [description, setDescription] = useState(() => (pre ? `Mensualité ${periodLabel(initialPeriod)}` : defaultDescription));
   const [descriptionTouched, setDescriptionTouched] = useState(false);
+  const [setAsFee, setSetAsFee] = useState(true);
   const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string; href?: string } | null>(null);
 
   // One id per payment entered: submitting the same form twice records it only once.
@@ -72,7 +75,9 @@ export function PaymentForm({ students, currency, defaultDescription, currentPer
       setAmount(suggestedAmount(s));
       setDescription(`Mensualité ${periodLabel(p)}`);
     } else {
-      setDescription("");
+      const p = defaultPeriod(monthChoices(currentPeriod, s), currentPeriod);
+      setPeriod(p);
+      setDescription(customDescription(p));
       setAmount("");
     }
   };
@@ -84,11 +89,12 @@ export function PaymentForm({ students, currency, defaultDescription, currentPer
     setAmountTouched(false);
     setDescriptionTouched(false);
     if (next === "custom") {
-      // A custom payment (inscription, tenue…) has no monthly label even before a student is picked.
-      setDescription("");
+      // A custom payment keeps its month (editable) and its own amount; "Sans mois" is for one-off fees.
+      setDescription(period ? customDescription(period) : "");
       if (student) setAmount("");
       return;
     }
+    if (!period) setPeriod(currentPeriod);
     if (!student) return;
     const p = defaultPeriod(monthChoices(currentPeriod, student), currentPeriod);
     setPeriod(p);
@@ -98,8 +104,8 @@ export function PaymentForm({ students, currency, defaultDescription, currentPer
 
   const changePeriod = (p: string) => {
     setPeriod(p);
-    if (!descriptionTouched) setDescription(`Mensualité ${periodLabel(p)}`);
-    if (student && !amountTouched) setAmount(suggestedAmount(student));
+    if (!descriptionTouched) setDescription(type === "custom" ? customDescription(p) : `Mensualité ${periodLabel(p)}`);
+    if (type === "monthly" && student && !amountTouched) setAmount(suggestedAmount(student));
   };
 
   return (
@@ -152,26 +158,25 @@ export function PaymentForm({ students, currency, defaultDescription, currentPer
       </div>
 
       <input type="hidden" name="type" value={type} />
-      {type === "monthly" ? <input type="hidden" name="period" value={period} /> : null}
+      {period ? <input type="hidden" name="period" value={period} /> : null}
 
       <div className="grid gap-1 text-sm">Élève
         <StudentCombobox students={students} currency={currency} value={studentId} onChange={pick} />
       </div>
 
-      {type === "monthly" ? (
-        <label className="grid gap-1 text-sm">
-          Mois concerné
-          <select value={period} onChange={(e) => changePeriod(e.target.value)} className={field}>
-            {monthOptions.map((c) => (
-              <option key={c.period} value={c.period} disabled={c.state === "paid"}>
-                {periodLabel(c.period)}
-                {c.state === "paid" ? " · déjà payé" : ""}
-                {c.state === "due" ? " · impayé" : ""}
-              </option>
-            ))}
-          </select>
-        </label>
-      ) : null}
+      <label className="grid gap-1 text-sm">
+        Mois concerné
+        <select value={period} onChange={(e) => changePeriod(e.target.value)} className={field}>
+          {type === "custom" ? <option value="">Sans mois (autre frais : inscription, tenue…)</option> : null}
+          {monthOptions.map((c) => (
+            <option key={c.period} value={c.period} disabled={c.state === "paid"}>
+              {periodLabel(c.period)}
+              {c.state === "paid" ? " · déjà payé" : ""}
+              {c.state === "due" ? " · impayé" : ""}
+            </option>
+          ))}
+        </select>
+      </label>
 
       {student ? (
         <dl className="grid grid-cols-3 gap-2 text-sm" aria-live="polite">
@@ -201,6 +206,15 @@ export function PaymentForm({ students, currency, defaultDescription, currentPer
           </select>
         </label>
       </div>
+      {type === "custom" && period ? (
+        <label className="flex items-start gap-2 text-sm">
+          <input type="checkbox" name="setAsMonthlyFee" checked={setAsFee} onChange={(e) => setSetAsFee(e.target.checked)} className="mt-1" />
+          <span>
+            Définir ce montant comme mensualité de l&apos;élève pour les autres mois
+            <span className="block text-xs text-ink/60">Modifiable à tout moment depuis la fiche de l&apos;élève.</span>
+          </span>
+        </label>
+      ) : null}
       <label className="grid gap-1 text-sm">Nature du paiement
         <select name="kind" defaultValue="TUITION" className={field}>
           <option value="TUITION">Scolarité (mensualité, acompte ou avance)</option>
