@@ -24,12 +24,14 @@ export default async function AbsencesPage({ searchParams }: { searchParams: Pro
     const { level: rawLevel, from: rawFrom, to: rawTo } = await searchParams;
     const level = levels.find((l) => l.name === rawLevel)?.name;
     const today = localParts(new Date()).date;
-    let from = isDate(rawFrom) ? rawFrom : today;
+    const shift = (days: number) => localParts(new Date(Date.now() - days * 86_400_000)).date;
+    // Teachers land on their recent calls (last 30 days); staff keep the day view by default.
+    const defaultFrom = principal.role === "TEACHER" ? shift(29) : today;
+    let from = isDate(rawFrom) ? rawFrom : defaultFrom;
     let to = isDate(rawTo) ? rawTo : today;
     if (from > to) [from, to] = [to, from];
     const isToday = from === today && to === today;
     const isRange = from !== to;
-    const shift = (days: number) => localParts(new Date(Date.now() - days * 86_400_000)).date;
     const monthStart = `${today.slice(0, 7)}-01`;
     const presets: { label: string; from: string; to: string }[] = [
       { label: "Aujourd'hui", from: today, to: today },
