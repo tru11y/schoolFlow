@@ -265,6 +265,7 @@ export default async function StudentPage({ params }: { params: Promise<{ id: st
                               description: p.description,
                               paidAt: p.paidAt.toISOString().slice(0, 10),
                               reference: p.reference,
+                              period: p.period,
                             }}
                           />
                         ) : null}

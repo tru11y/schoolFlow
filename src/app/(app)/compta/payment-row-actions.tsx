@@ -13,6 +13,8 @@ export interface PaymentView {
   /** YYYY-MM-DD */
   paidAt: string;
   reference: string | null;
+  /** "YYYY-MM" the payment is booked on; null for one-off fees (no month). */
+  period: string | null;
 }
 
 const METHODS = [
@@ -98,6 +100,11 @@ export function PaymentRowActions({ payment, currency, exponent }: Props) {
             <label className="grid gap-1 text-sm">Date de versement
               <input name="paidAt" type="date" required defaultValue={payment.paidAt} className={field} />
             </label>
+            {payment.period ? (
+              <label className="grid gap-1 text-sm">Mois concerné
+                <input name="period" type="month" required defaultValue={payment.period} className={field} />
+              </label>
+            ) : null}
             <label className="grid gap-1 text-sm">Référence du reçu
               <input name="reference" maxLength={80} defaultValue={payment.reference ?? ""} className={field} />
             </label>
@@ -109,7 +116,7 @@ export function PaymentRowActions({ payment, currency, exponent }: Props) {
           <label className="grid gap-1 text-sm">Motif de la modification
             <input name="reason" required maxLength={200} placeholder="Ex. erreur de saisie du montant" className={field} />
           </label>
-          <p className="text-xs text-ink/70">Le solde de l&apos;élève est recalculé et le reçu PDF certifié est régénéré.</p>
+          <p className="text-xs text-ink/70">Le solde de l&apos;élève est recalculé et le reçu PDF certifié est régénéré. Un changement de mois est tracé dans le journal avec le motif.</p>
           {error ? <p role="alert" className="text-sm text-danger">{error}</p> : null}
           <button disabled={pending} className="min-h-12 rounded-2xl bg-accent px-5 font-medium text-canvas outline-none transition focus-visible:ring-2 focus-visible:ring-ink active:scale-95 disabled:opacity-60">
             {pending ? "Enregistrement…" : "Enregistrer les modifications"}
