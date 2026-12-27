@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allocatePayment, applyAllocations, BILLABLE_ENROLLMENT_STATUSES, effectiveStatus, openInvoicesOf, resolveMonthlyFeeCents, reverseAllocations, periodDueDate, periodLabel, planMonthlyInvoice, remaining } from "./billing";
+import { allocatePayment, applyAllocations, BILLABLE_ENROLLMENT_STATUSES, effectiveStatus, mergeAllocations, openInvoicesOf, periodDueDate, periodLabel, planCreditUse, planMonthlyInvoice, remaining, resolveMonthlyFeeCents, reverseAllocations, unusedCents } from "./billing";
 
 const d = (iso: string) => new Date(`${iso}T00:00:00Z`);
 
@@ -104,5 +104,37 @@ describe("resolveMonthlyFeeCents", () => {
     expect(resolveMonthlyFeeCents(null, 0)).toBeNull();
     expect(resolveMonthlyFeeCents(0, 25000)).toBeNull();
     expect(resolveMonthlyFeeCents(-100, 25000)).toBeNull();
+  });
+});
+
+describe("advances", () => {
+  const inv = (id: string, due: string, remainingCents: number) => ({ id, dueDate: d(due), remainingCents });
+  const pay = (id: string, amountCents: number, used: number) => ({
+    id, amountCents, allocations: used ? [{ invoiceId: "old", amountCents: used }] : [],
+  });
+
+  it("is what a payment has not been allocated", () => {
+    expect(unusedCents(pay("p", 44000, 22000))).toBe(22000);
+    expect(unusedCents(pay("p", 22000, 22000))).toBe(0);
+  });
+
+  it("settles open invoices oldest first, spending the earliest payment first", () => {
+    const plan = planCreditUse(
+      [inv("feb", "2027-02-10", 22000), inv("jan", "2027-01-10", 22000)],
+      [pay("a", 30000, 0), pay("b", 10000, 0)],
+    );
+    expect(plan).toEqual([
+      { paymentId: "a", added: [{ invoiceId: "jan", amountCents: 22000 }, { invoiceId: "feb", amountCents: 8000 }] },
+      { paymentId: "b", added: [{ invoiceId: "feb", amountCents: 10000 }] },
+    ]);
+  });
+
+  it("does nothing without an advance or an open invoice", () => {
+    expect(planCreditUse([inv("jan", "2027-01-10", 22000)], [pay("a", 22000, 22000)])).toEqual([]);
+    expect(planCreditUse([], [pay("a", 22000, 0)])).toEqual([]);
+  });
+
+  it("keeps one allocation line per invoice", () => {
+    expect(mergeAllocations([{ invoiceId: "x", amountCents: 5 }], [{ invoiceId: "x", amountCents: 7 }])).toEqual([{ invoiceId: "x", amountCents: 12 }]);
   });
 });

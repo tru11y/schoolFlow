@@ -57,7 +57,7 @@ export default async function AbsencesPage({ searchParams }: { searchParams: Pro
     return (
       <>
         <div className="flex flex-wrap items-start justify-between gap-4">
-          <PageTitle title="Absences" subtitle={ownOnly ? "Vos appels" : "Appels"} />
+          <PageTitle title="Présences" subtitle={ownOnly ? "Vos appels" : "Appels"} />
           <div className="flex flex-wrap items-start gap-3">
           <form method="get" className="flex flex-wrap items-center gap-2">
             {level ? <input type="hidden" name="level" value={level} /> : null}
@@ -142,6 +142,12 @@ export default async function AbsencesPage({ searchParams }: { searchParams: Pro
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
+                    <Link
+                      href={`/absences/${s.id}`}
+                      className="rounded-xl bg-sky/15 px-3 py-1 text-xs text-sky outline-none hover:bg-sky/25 focus-visible:ring-2 focus-visible:ring-accent"
+                    >
+                      Voir la feuille
+                    </Link>
                     {s.subject ? (
                       <Link
                         href={`/cahier-de-texte?${new URLSearchParams({ new: "1", level: s.level, subject: s.subject, date: s.date.toISOString().slice(0, 10), ...(s.slotId ? { slot: s.slotId } : {}) })}`}
@@ -185,7 +191,7 @@ export default async function AbsencesPage({ searchParams }: { searchParams: Pro
 
   return (
     <>
-      <PageTitle title="Mes absences" />
+      <PageTitle title="Mes présences" />
       <Card>
         <ul className="grid gap-2">
           {records.map((r) => (

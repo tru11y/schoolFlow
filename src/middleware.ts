@@ -12,6 +12,11 @@ export function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
   if (isPublic(pathname) || req.cookies.has(SESSION_COOKIE)) return NextResponse.next();
 
+  // The offline queue must see "signed out", not a redirect to a page that answers 200.
+  if (req.method === "POST" && pathname.startsWith("/api/")) {
+    return NextResponse.json({ ok: false, error: { code: "UNAUTHENTICATED" } }, { status: 401 });
+  }
+
   const url = req.nextUrl.clone();
   url.pathname = "/login";
   url.search = pathname === "/" ? "" : `?next=${encodeURIComponent(pathname)}`;

@@ -1,4 +1,5 @@
-import { ChevronDown, LogOut } from "lucide-react";
+import Link from "next/link";
+import { ChevronDown, KeyRound, LogOut } from "lucide-react";
 import { logoutAction, logoutAllAction } from "@/app/login/actions";
 import { ThemeToggle } from "./theme-toggle";
 
@@ -37,6 +38,9 @@ export function Topbar({ name, role, school }: { name: string; role: string; sch
             <ChevronDown className="size-4 text-ink/50" aria-hidden />
           </summary>
           <div className="absolute right-0 z-10 mt-2 grid w-64 gap-1 rounded-2xl bg-surface p-2 shadow-soft ring-1 ring-ink/10">
+            <Link href="/account" className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm hover:bg-raised">
+              <KeyRound className="size-4" aria-hidden /> Mon mot de passe
+            </Link>
             <form action={logoutAction}>
               <button className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm hover:bg-raised">
                 <LogOut className="size-4" aria-hidden /> Cet appareil

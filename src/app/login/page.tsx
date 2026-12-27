@@ -1,6 +1,7 @@
 import { BookOpenCheck, CalendarCheck2, GraduationCap, ReceiptText } from "lucide-react";
 import { getLoginBranding } from "@/infrastructure/db/branding";
 import { ThemeToggle } from "@/presentation/components/theme-toggle";
+import { ClearPageCache } from "@/presentation/offline/clear-page-cache";
 import { LoginForm, type DemoAccount } from "./login-form";
 
 export const dynamic = "force-dynamic";
@@ -33,6 +34,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
 
   return (
     <main className="relative isolate min-h-dvh overflow-hidden bg-canvas">
+      <ClearPageCache />
       {/* Luminous mesh: three drifting blurred orbs + a faint masked grid */}
       <div aria-hidden className="pointer-events-none absolute inset-0 -z-10">
         <div className="absolute -left-24 -top-28 size-[26rem] animate-drift rounded-full bg-accent/30 blur-3xl sm:size-[34rem]" />

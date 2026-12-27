@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ForbiddenError } from "@/core/domain/errors";
+import { financeStudentScope, studentScopeWhere } from "@/core/application/finance/student-scope";
 import { formatMoney } from "@/core/domain/finance/money";
 import { decodeLogoDataUrl } from "@/core/domain/school/logo";
 import { prisma } from "@/infrastructure/db/prisma";
@@ -24,8 +25,11 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     throw err;
   }
 
-  const payment = await tenantPrisma(principal).payment.findFirst({
-    where: { id: id.data, deletedAt: null },
+  const db = tenantPrisma(principal);
+  // A parent may only fetch receipts of their own children; an out-of-scope id looks like a missing one.
+  const scope = await financeStudentScope(db, principal);
+  const payment = await db.payment.findFirst({
+    where: { id: id.data, deletedAt: null, ...studentScopeWhere(scope) },
     include: { student: { select: { firstName: true, lastName: true } } },
   });
   if (!payment) return new Response("Not found", { status: 404 });

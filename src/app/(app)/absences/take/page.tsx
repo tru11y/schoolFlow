@@ -77,7 +77,7 @@ export default async function TakeAttendancePage({ searchParams }: { searchParam
 
   return (
     <>
-      <Link href="/absences" className="mb-4 inline-block text-sm text-ink/70 hover:text-ink">← Absences</Link>
+      <Link href="/absences" className="mb-4 inline-block text-sm text-ink/70 hover:text-ink">← Présences</Link>
       <PageTitle title="Appel express" subtitle={new Date().toLocaleDateString("fr-FR", { dateStyle: "full" })} />
 
       <nav aria-label="Choix de la classe" className="mb-4 flex gap-2 overflow-x-auto pb-1">

@@ -53,6 +53,9 @@ export function PaymentForm({ students, currency, defaultDescription, currentPer
   const [descriptionTouched, setDescriptionTouched] = useState(false);
   const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string; href?: string } | null>(null);
 
+  // One id per payment entered: submitting the same form twice records it only once.
+  const [requestId, setRequestId] = useState(() => crypto.randomUUID());
+
   const student = students.find((s) => s.id === studentId);
   const monthOptions = monthChoices(currentPeriod, student);
 
@@ -104,13 +107,20 @@ export function PaymentForm({ students, currency, defaultDescription, currentPer
       action={(fd) =>
         start(async () => {
           setMessage(null);
-          const res = await recordPayment(Object.fromEntries(fd));
+          const res = await recordPayment({ ...Object.fromEntries(fd), requestId });
           if (!res.ok) return setMessage({ tone: "error", text: res.error.fieldErrors ? "Vérifiez les champs." : res.error.message });
           if (res.data.status === "duplicate_month") {
             return setMessage({ tone: "error", text: `Un paiement est déjà enregistré pour cet élève ce mois-ci (${periodLabel(res.data.period)}).` });
           }
+          setRequestId(crypto.randomUUID());
           const href = `/compta/receipt/${res.data.paymentId}`;
-          setMessage({ tone: "ok", text: "Paiement enregistré. Le reçu PDF se télécharge.", href });
+          setMessage({
+            tone: "ok",
+            text: res.data.alreadyRecorded
+              ? "Ce paiement était déjà enregistré : il n'a pas été ajouté une seconde fois."
+              : "Paiement enregistré. Le reçu PDF se télécharge.",
+            href,
+          });
           const a = document.createElement("a");
           a.href = href;
           a.download = "";
@@ -168,6 +178,7 @@ export function PaymentForm({ students, currency, defaultDescription, currentPer
           <div className="rounded-2xl bg-sky/10 p-3"><dt className="text-xs text-ink/70">Mensualité</dt><dd className="font-semibold">{student.fee == null ? "—" : fmt(student.fee, currency)}</dd></div>
           <div className="rounded-2xl bg-mint/10 p-3"><dt className="text-xs text-ink/70">Solde dû</dt><dd className="font-semibold">{fmt(student.balance, currency)}</dd></div>
           <div className={`rounded-2xl p-3 ${student.arrears > 0 ? "bg-danger/10" : "bg-canvas"}`}><dt className="text-xs text-ink/70">Arriérés</dt><dd className="font-semibold">{fmt(student.arrears, currency)}</dd></div>
+          {student.credit > 0 ? <p className="col-span-3 text-xs text-mint">Avance disponible pour les prochains mois : {fmt(student.credit, currency)}</p> : null}
         </dl>
       ) : null}
 
@@ -190,6 +201,12 @@ export function PaymentForm({ students, currency, defaultDescription, currentPer
           </select>
         </label>
       </div>
+      <label className="grid gap-1 text-sm">Nature du paiement
+        <select name="kind" defaultValue="TUITION" className={field}>
+          <option value="TUITION">Scolarité (mensualité, acompte ou avance)</option>
+          <option value="OTHER">Autre frais (inscription, fournitures…)</option>
+        </select>
+      </label>
       <label className="grid gap-1 text-sm">Description
         <input
           name="description"

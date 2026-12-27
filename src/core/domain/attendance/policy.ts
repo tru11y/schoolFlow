@@ -1,6 +1,6 @@
 import { toMinutes } from "../students/timetable";
 
-export const SCHOOL_TZ = "Europe/Paris";
+export const SCHOOL_TZ = "Africa/Abidjan";
 
 export interface LocalParts {
   /** ISO weekday: 1 = Monday ... 7 = Sunday */
@@ -67,4 +67,18 @@ export function evaluateTiming<S extends SlotRef>(slots: S[], now: Date, tz: str
 /** Only teachers are bound to their schedule; admins may take attendance at any time. */
 export function isOverdueSubmission(role: string, timing: Timing): boolean {
   return role === "TEACHER" && timing.state !== "IN_SLOT";
+}
+
+/** How late an offline roll call may reach the server. */
+export const MAX_OFFLINE_DELAY_MS = 7 * 86_400_000;
+
+/**
+ * When the roll call was taken: now when sent live, the device's capture time when replayed.
+ * null when that time cannot be trusted (too old, or ahead of the server clock).
+ */
+export function rollCallTime(capturedAt: Date | undefined, received: Date): Date | null {
+  if (!capturedAt) return received;
+  const delay = received.getTime() - capturedAt.getTime();
+  if (delay > MAX_OFFLINE_DELAY_MS || delay < -5 * 60_000) return null;
+  return delay < 0 ? received : capturedAt;
 }

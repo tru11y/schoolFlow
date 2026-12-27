@@ -1,3 +1,4 @@
+import { SCHOOL_TZ } from "@/core/domain/attendance/policy";
 import Link from "next/link";
 import { groupThreadsByAge } from "@/core/domain/copilot/threads";
 import { listThreads, loadThread } from "@/infrastructure/copilot/thread-service";
@@ -23,8 +24,8 @@ export default async function AiAssistantPage({ searchParams }: { searchParams: 
   ]);
   const counts = new Map(threads.map((t) => [t.id, t.messageCount]));
   const now = new Date();
-  const time = new Intl.DateTimeFormat("fr-FR", { timeStyle: "short", timeZone: "Europe/Paris" });
-  const day = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", timeZone: "Europe/Paris" });
+  const time = new Intl.DateTimeFormat("fr-FR", { timeStyle: "short", timeZone: SCHOOL_TZ });
+  const day = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", timeZone: SCHOOL_TZ });
   const groups = groupThreadsByAge(threads, now).map((g) => ({
     label: g.label,
     threads: g.threads.map((t) => {

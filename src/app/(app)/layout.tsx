@@ -11,11 +11,12 @@ const NAV: (NavItem & { permission?: Permission })[] = [
   { href: "/ai-assistant", label: "Copilote IA", icon: "copilot", permission: "copilot:use" },
   { href: "/ai-assistant/competitors", label: "Concurrents / Benchmark", icon: "competitors", permission: "copilot:use" },
   { href: "/students", label: "Élèves", icon: "students", permission: "user:manage" },
+  { href: "/admin/monthly-sheet", label: "Fiche mensuelle", icon: "monthly", permission: "user:manage" },
   { href: "/compta", label: "Comptabilité", icon: "compta", permission: "finance:read" },
   { href: "/admin/collections", label: "Encaissements", icon: "compta", permission: "finance:write" },
   { href: "/cahier-de-texte", label: "Cahier de texte", icon: "logbook", permission: "homework:read" },
   { href: "/curriculum", label: "Programmes", icon: "curriculum", permission: "homework:read" },
-  { href: "/absences", label: "Absences", icon: "absences", permission: "attendance:read" },
+  { href: "/absences", label: "Présences", icon: "absences", permission: "attendance:read" },
   { href: "/admin/users", label: "Utilisateurs", icon: "users", permission: "user:manage" },
   { href: "/admin/trash", label: "Corbeille", icon: "trash", permission: "user:manage" },
   { href: "/admin/levels", label: "Niveaux", icon: "levels", permission: "user:manage" },
@@ -43,7 +44,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         />
         <main className="px-6 pb-12 md:px-10">{children}</main>
         {can(principal.role, "copilot:use") ? <CopilotFab /> : null}
-        <OutboxSync />
+        <OutboxSync userId={principal.userId} />
       </div>
     </div>
   );
