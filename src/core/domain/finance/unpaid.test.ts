@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { unpaidForMonth, type UnpaidStudent } from "./unpaid";
+import { registrationDate, unpaidForMonth, type UnpaidStudent } from "./unpaid";
 
 const st = (id: string, lastName: string, registeredAt: string): UnpaidStudent => ({
   id, firstName: "A", lastName, level: "6e", registeredAt: new Date(registeredAt),
@@ -10,6 +10,16 @@ describe("unpaidForMonth", () => {
 
   it("excludes students registered after the month", () => {
     expect(unpaidForMonth(students, [], "2026-02").map((r) => r.student.id)).toEqual(["2", "1"]);
+  });
+  it("sums several invoices of the same month", () => {
+    const rows = unpaidForMonth(students, [
+      { studentId: "1", amountCents: 100, paidCents: 100 },
+      { studentId: "1", amountCents: 50, paidCents: 0 },
+    ], "2026-01");
+    expect(rows.map((r) => [r.student.id, r.remainingCents])).toEqual([["1", 50]]);
+  });
+  it("formats the registration date", () => {
+    expect(registrationDate(new Date("2026-01-10T10:00:00Z"))).toMatch(/^\d{2}\/\d{2}\/2026$/);
   });
   it("excludes fully paid, keeps partial and missing invoices", () => {
     const rows = unpaidForMonth(students, [

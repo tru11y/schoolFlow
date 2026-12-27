@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
-import { type CurrencyCode } from "@/core/domain/finance/money";
+import { formatMoney, type CurrencyCode } from "@/core/domain/finance/money";
 import { generateInvoices } from "./actions";
 
 /** Manual run of the monthly billing job. Safe to repeat: a student is billed once per month. */
@@ -17,13 +17,14 @@ export function GenerateInvoices({ month, currency }: { month: string; currency:
       setFeedback(null);
       const res = await generateInvoices({});
       if (!res.ok) return setFeedback({ tone: "error", lines: [res.error.message] });
-      const { created, alreadyBilled, skippedNoFee } = res.data;
+      const { created, alreadyBilled, skippedNoFee, carriedOverCents } = res.data;
       setFeedback({
         tone: "ok",
         lines: [
           `${created} facture(s) créée(s).`,
           `${alreadyBilled} élève(s) déjà facturé(s) ce mois-ci.`,
           ...(skippedNoFee > 0 ? [`${skippedNoFee} élève(s) sans mensualité configurée : non facturé(s).`] : []),
+          ...(carriedOverCents > 0 ? [`Arriérés ajoutés aux nouvelles factures : ${formatMoney(carriedOverCents, currency)}.`] : []),
         ],
       });
       router.refresh();
@@ -50,8 +51,8 @@ export function GenerateInvoices({ month, currency }: { month: string; currency:
         <div className="grid gap-4 p-6">
           <h2 className="text-lg font-semibold">Factures de {month}</h2>
           <p className="text-sm">
-            Une facture est créée pour chaque élève actif pas encore facturé ce mois-ci. Les avances déjà versées en
-            sont déduites.
+            Une facture est créée pour chaque élève actif pas encore facturé ce mois-ci. Les impayés précédents y sont
+            ajoutés et les avances déjà versées en sont déduites.
           </p>
           {feedback ? (
             <ul role={done ? "status" : "alert"} className={`grid gap-1 text-sm ${done ? "text-mint" : "text-danger"}`}>

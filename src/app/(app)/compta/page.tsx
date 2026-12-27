@@ -4,7 +4,7 @@ import { localParts } from "@/core/domain/attendance/policy";
 import { BILLABLE_ENROLLMENT_STATUSES, effectiveStatus, periodLabel, periodOf, remaining, type InvoiceStatusValue } from "@/core/domain/finance/billing";
 import { CURRENCIES, formatMoney } from "@/core/domain/finance/money";
 import { recoveryRate, splitOutstanding } from "@/core/domain/finance/stats";
-import { unpaidForMonth } from "@/core/domain/finance/unpaid";
+import { registrationDate, unpaidForMonth } from "@/core/domain/finance/unpaid";
 import { can } from "@/core/domain/rbac/role";
 import { financeStudentScope, studentScopeWhere } from "@/core/application/finance/student-scope";
 import { getSchoolCurrency } from "@/infrastructure/db/school";
@@ -131,12 +131,13 @@ export default async function ComptaPage({ searchParams }: { searchParams: Promi
     }),
     db.invoice.findMany({
       where: { deletedAt: null, period: unpaidPeriod, ...scopeWhere },
-      select: { studentId: true, amountCents: true, paidCents: true },
+      select: { studentId: true, amountCents: true, paidCents: true, carriedToInvoiceId: true },
     }),
   ]);
+  // A balance folded into a later invoice is owed there, not again for this month.
   const unpaid = unpaidForMonth(
     unpaidProfiles.map((p) => ({ id: p.user.id, firstName: p.user.firstName, lastName: p.user.lastName, level: p.level, registeredAt: p.createdAt })),
-    unpaidInvoices,
+    unpaidInvoices.map((i) => (i.carriedToInvoiceId ? { ...i, amountCents: 0, paidCents: 0 } : i)),
     unpaidPeriod,
   );
 
@@ -261,7 +262,7 @@ export default async function ComptaPage({ searchParams }: { searchParams: Promi
       {/* Mobile: invoice cards */}
       <div className="grid gap-3 sm:hidden">
         {visible.map(({ inv, status, customFee }) => (
-          <div key={inv.id} className={`rounded-3xl bg-surface p-4 shadow-soft ring-1 ring-ink/5`}>
+          <div key={inv.id} className="rounded-3xl bg-surface p-4 shadow-soft ring-1 ring-ink/5">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <p className="font-medium">
@@ -269,7 +270,7 @@ export default async function ComptaPage({ searchParams }: { searchParams: Promi
                   {customFee ? <> <Badge tone="info">Tarif perso</Badge></> : null}
                 </p>
                 <p className="truncate text-xs text-ink/70">{inv.label} · {inv.dueDate.toLocaleDateString("fr-FR")}</p>
-                <p className="text-xs text-ink/60">Inscrit le {inv.student.profile?.createdAt.toLocaleDateString("fr-FR") ?? "—"}</p>
+                <p className="text-xs text-ink/60">Inscrit le {inv.student.profile ? registrationDate(inv.student.profile.createdAt) : "—"}</p>
               </div>
               <Badge tone={statusView(status).tone}>{statusView(status).label}</Badge>
             </div>
@@ -309,12 +310,12 @@ export default async function ComptaPage({ searchParams }: { searchParams: Promi
           </thead>
           <tbody>
             {visible.map(({ inv, status, customFee }) => (
-              <tr key={inv.id} className={`border-t border-ink/10`}>
+              <tr key={inv.id} className="border-t border-ink/10">
                 <td className="px-4 py-3">
                   {inv.student.firstName} {inv.student.lastName}
                   {customFee ? <> <Badge tone="info">Tarif perso</Badge></> : null}
                 </td>
-                <td className="px-4 py-3 tabular-nums">{inv.student.profile?.createdAt.toLocaleDateString("fr-FR") ?? "—"}</td>
+                <td className="px-4 py-3 tabular-nums">{inv.student.profile ? registrationDate(inv.student.profile.createdAt) : "—"}</td>
                 <td className="px-4 py-3">{inv.label}</td>
                 <td className="px-4 py-3 tabular-nums">{inv.dueDate.toLocaleDateString("fr-FR")}</td>
                 <td className="px-4 py-3 text-right tabular-nums">
@@ -379,7 +380,7 @@ export default async function ComptaPage({ searchParams }: { searchParams: Promi
               <tr key={student.id} className="border-t border-ink/10">
                 <td className="px-4 py-3">{student.firstName} {student.lastName}</td>
                 <td className="px-4 py-3">{student.level}</td>
-                <td className="px-4 py-3 tabular-nums">{student.registeredAt.toLocaleDateString("fr-FR")}</td>
+                <td className="px-4 py-3 tabular-nums">{registrationDate(student.registeredAt)}</td>
                 <td className="px-4 py-3 text-right tabular-nums">{remainingCents === null ? "Non facturé" : formatMoney(remainingCents, currency)}</td>
               </tr>
             ))}

@@ -58,8 +58,8 @@ export function buildSections(input: RosterInput): SheetSection[] {
       tutors: unique([...slotTeachers, ...assigned].map(fullName)),
       students: members
         .map((s) => {
-          const own = input.invoices.filter((i) => i.studentId === s.id);
-          const owed = own.filter((i) => !i.carriedToInvoiceId).reduce((sum, i) => sum + remaining(i), 0);
+          const own = input.invoices.filter((i) => i.studentId === s.id && !i.carriedToInvoiceId);
+          const owed = own.reduce((sum, i) => sum + remaining(i), 0);
           const month = own.find((i) => i.period === input.period);
           const timetabled = unique([...classSlots, ...s.studentSlots].map((c) => c.subject));
           const status = month

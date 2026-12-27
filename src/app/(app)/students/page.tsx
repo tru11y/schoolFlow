@@ -12,6 +12,7 @@ import { ExportButton } from "@/presentation/components/export-button";
 import { DeleteStudentButton } from "./delete-student";
 import { ToggleStudentActiveButton } from "./toggle-student-active";
 import { STATUS_TONES } from "./status-tones";
+import { registrationDate } from "@/core/domain/finance/unpaid";
 import { feeFilterClauses, hasCustomFee, parseFeeFilter } from "./fee-filter";
 
 const isStatus = (v: string | undefined): v is EnrollmentStatusValue => ENROLLMENT_STATUSES.some((s) => s === v);
@@ -163,7 +164,7 @@ export default async function StudentsPage({
               <Link href={`/students/${s.id}`} className="min-w-0 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-accent">
                 <span className="font-medium">{s.firstName} {s.lastName}</span>
                 <span className="block truncate text-xs text-ink/70">{s.email}</span>
-                <span className="block text-xs text-ink/60">Inscrit le {s.profile?.createdAt.toLocaleDateString("fr-FR") ?? "—"}</span>
+                <span className="block text-xs text-ink/60">Inscrit le {s.profile ? registrationDate(s.profile.createdAt) : "—"}</span>
               </Link>
               <div className="flex items-center gap-1">
                 <ToggleStudentActiveButton id={s.id} name={`${s.firstName} ${s.lastName}`} active={s.isActive} compact />
@@ -205,7 +206,7 @@ export default async function StudentsPage({
                   </Link>
                 </td>
                 <td className="px-4 py-3">{s.profile?.level ?? "—"}</td>
-                <td className="px-4 py-3 tabular-nums">{s.profile?.createdAt.toLocaleDateString("fr-FR") ?? "—"}</td>
+                <td className="px-4 py-3 tabular-nums">{s.profile ? registrationDate(s.profile.createdAt) : "—"}</td>
                 <td className="px-4 py-3">
                   <div className="flex items-center gap-2">
                     {s.profile ? <Badge tone={STATUS_TONES[s.profile.status]}>{STATUS_LABELS[s.profile.status]}</Badge> : "—"}

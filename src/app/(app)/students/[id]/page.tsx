@@ -52,7 +52,7 @@ export default async function StudentPage({ params }: { params: Promise<{ id: st
       parents: { orderBy: { position: "asc" } },
       attendances: { orderBy: { date: "desc" }, take: 30 },
       enrollments: { include: { course: true } },
-      invoices: showFinance ? { where: { deletedAt: null }, orderBy: { dueDate: "asc" } } : false,
+      invoices: showFinance ? { where: { deletedAt: null, carriedToInvoiceId: null }, orderBy: { dueDate: "asc" } } : false,
       payments: { where: { deletedAt: null }, orderBy: { paidAt: "desc" }, take: 10 },
     },
   });
