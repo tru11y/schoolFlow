@@ -135,7 +135,10 @@ const RESOURCES: Record<string, Resource> = {
       const payments = await db.payment.findMany({
         where: { deletedAt: null },
         orderBy: { paidAt: "desc" },
-        include: { student: { select: { firstName: true, lastName: true, profile: { select: { level: true } } } } },
+        include: {
+          student: { select: { firstName: true, lastName: true, profile: { select: { level: true } } } },
+          recordedBy: { select: { firstName: true, lastName: true } },
+        },
       });
       const filtered = payments.filter(
         (p) =>
@@ -143,10 +146,12 @@ const RESOURCES: Record<string, Resource> = {
           (!level || p.student.profile?.level === level),
       );
       return {
-        headers: ["Date", "Élève", "Description", "Mode", "Montant", "Référence"],
+        headers: ["Date", "Élève", "Niveau", "Mois", "Description", "Mode", "Montant", "Référence", "Enregistré par"],
         rows: filtered.map((p) => [
-          p.paidAt, `${p.student.lastName} ${p.student.firstName}`, p.description,
+          p.paidAt, `${p.student.lastName} ${p.student.firstName}`, p.student.profile?.level ?? "",
+          p.period ?? periodOf(localParts(p.paidAt).date), p.description,
           METHOD[p.method], formatMoney(p.amountCents, currency, "code"), p.reference ?? p.id,
+          `${p.recordedBy.firstName} ${p.recordedBy.lastName}`,
         ]),
       };
     },

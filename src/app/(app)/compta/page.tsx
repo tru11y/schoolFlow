@@ -180,6 +180,7 @@ export default async function ComptaPage({ searchParams }: { searchParams: Promi
         <PageTitle title="Comptabilité" subtitle={`Mensualités, arriérés et reçus certifiés · ${periodLabel(periodOf(local.date))}`} />
         <div className="flex flex-wrap items-start gap-3">
           {scope.all ? <ExportButton resource="invoices" label="Exporter les factures" /> : null}
+          {scope.all ? <ExportButton resource="payments" params={{ period, level }} label="Exporter les paiements" /> : null}
           {canWrite ? <GenerateInvoices month={periodLabel(periodOf(local.date))} currency={currency} /> : null}
           {canWrite ? (
             <PayDialog students={summaries} currency={symbol} defaultDescription={`Mensualité ${periodLabel(periodOf(local.date))}`} />
