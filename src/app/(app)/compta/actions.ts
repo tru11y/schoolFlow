@@ -32,7 +32,7 @@ export const recordPayment = secureAction(
     input: z.object({
       requestId: z.string().uuid(),
       studentId: z.string().uuid(),
-      /** "monthly" = mensualité (kind TUITION, one per student and month); "custom" = paiement libre (kind OTHER, no month). */
+      /** "monthly" = mensualité (kind TUITION, one per student and month); "custom" = paiement libre (kind OTHER without a month, TUITION at a custom amount with one). */
       type: z.enum(["monthly", "custom"]).default("monthly"),
       amount: z.coerce.number().positive().max(1_000_000_000),
       method: z.enum(METHODS),

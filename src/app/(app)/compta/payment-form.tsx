@@ -215,12 +215,6 @@ export function PaymentForm({ students, currency, defaultDescription, currentPer
           </span>
         </label>
       ) : null}
-      <label className="grid gap-1 text-sm">Nature du paiement
-        <select name="kind" defaultValue="TUITION" className={field}>
-          <option value="TUITION">Scolarité (mensualité, acompte ou avance)</option>
-          <option value="OTHER">Autre frais (inscription, fournitures…)</option>
-        </select>
-      </label>
       <label className="grid gap-1 text-sm">Description
         <input
           name="description"
