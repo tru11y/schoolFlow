@@ -119,6 +119,7 @@ export type PaymentChangeResult =
   | { status: "ok"; paymentId: string; studentId: string; amountCents: number; actor: { name: string; email: string }; period?: { from: string | null; to: string | null } }
   | { status: "not_found" }
   | { status: "duplicate_month"; period: string }
+  | { status: "invalid_period"; period: string }
   | { status: "overpay"; outstandingCents: number };
 
 const revalidatePayments = (studentId: string) => {
@@ -151,7 +152,9 @@ export const updatePayment = secureAction(
     resourceId: (i) => i.paymentId,
     auditMetadata: (i, data: PaymentChangeResult | undefined) => ({
       method: i.method, reference: i.reference, reason: i.reason,
-      ...(data?.status === "ok" ? { amountCents: data.amountCents, actor: data.actor, period: data.period } : { outcome: data?.status }),
+      ...(data?.status === "ok"
+        ? { amountCents: data.amountCents, actor: data.actor, ...(data.period && data.period.from !== data.period.to ? { period: data.period } : {}) }
+        : { outcome: data?.status }),
     }),
   },
   async ({ input, db, principal }): Promise<PaymentChangeResult> => {
@@ -165,7 +168,7 @@ export const updatePayment = secureAction(
     // edit moves it explicitly (the reason is mandatory and audited with the old and new month).
     const period = payment.period === null ? null : (input.period ?? payment.period);
     if (period !== null && period !== payment.period && period > shiftPeriod(periodOf(localParts(new Date()).date), 1)) {
-      throw new ForbiddenError("payment:period-future");
+      return { status: "invalid_period", period };
     }
 
     // Keep one monthly payment per student per month: reject a move onto an occupied month.
