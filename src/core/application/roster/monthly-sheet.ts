@@ -63,9 +63,7 @@ export function buildSections(input: RosterInput): SheetSection[] {
           const month = own.find((i) => i.period === input.period);
           const timetabled = unique([...classSlots, ...s.studentSlots].map((c) => c.subject));
           const status = month
-            ? month.carriedToInvoiceId
-              ? "Reporté"
-              : STATUS[effectiveStatus(month, input.today)]
+            ? STATUS[effectiveStatus(month, input.today)]
             : owed > 0
               ? "Arriéré"
               : "Non facturé";

@@ -56,7 +56,7 @@ export default async function StudentsPage({
         lastName: true,
         email: true,
         isActive: true,
-        profile: { select: { level: true, status: true, monthlyFeeCents: true } },
+        profile: { select: { level: true, status: true, monthlyFeeCents: true, createdAt: true } },
       },
     }),
     // School-wide count of active students on a custom fee, independent of the page filters.
@@ -163,6 +163,7 @@ export default async function StudentsPage({
               <Link href={`/students/${s.id}`} className="min-w-0 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-accent">
                 <span className="font-medium">{s.firstName} {s.lastName}</span>
                 <span className="block truncate text-xs text-ink/70">{s.email}</span>
+                <span className="block text-xs text-ink/60">Inscrit le {s.profile?.createdAt.toLocaleDateString("fr-FR") ?? "—"}</span>
               </Link>
               <div className="flex items-center gap-1">
                 <ToggleStudentActiveButton id={s.id} name={`${s.firstName} ${s.lastName}`} active={s.isActive} compact />
@@ -189,6 +190,7 @@ export default async function StudentsPage({
             <tr>
               <th scope="col" className="px-4 py-3 font-medium">Élève</th>
               <th scope="col" className="px-4 py-3 font-medium">Classe</th>
+              <th scope="col" className="px-4 py-3 font-medium">Inscrit le</th>
               <th scope="col" className="px-4 py-3 font-medium">Statut</th>
               <th scope="col" className="px-4 py-3"><span className="sr-only">Actions</span></th>
             </tr>
@@ -203,6 +205,7 @@ export default async function StudentsPage({
                   </Link>
                 </td>
                 <td className="px-4 py-3">{s.profile?.level ?? "—"}</td>
+                <td className="px-4 py-3 tabular-nums">{s.profile?.createdAt.toLocaleDateString("fr-FR") ?? "—"}</td>
                 <td className="px-4 py-3">
                   <div className="flex items-center gap-2">
                     {s.profile ? <Badge tone={STATUS_TONES[s.profile.status]}>{STATUS_LABELS[s.profile.status]}</Badge> : "—"}
@@ -219,7 +222,7 @@ export default async function StudentsPage({
               </tr>
             ))}
             {students.length === 0 ? (
-              <tr><td colSpan={4} className="px-4 py-8 text-center text-ink/70">Aucun élève trouvé.</td></tr>
+              <tr><td colSpan={5} className="px-4 py-8 text-center text-ink/70">Aucun élève trouvé.</td></tr>
             ) : null}
           </tbody>
         </table>
