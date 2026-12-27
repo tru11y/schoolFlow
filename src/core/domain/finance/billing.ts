@@ -1,4 +1,23 @@
+import type { EnrollmentStatusValue } from "../students/student";
+
 export type InvoiceStatusValue = "PENDING" | "PARTIAL" | "PAID" | "OVERDUE";
+
+/**
+ * Enrollment statuses that take part in monthly billing. PENDING students are enrolled
+ * (shown as regular students with an "En attente" badge) and owe tuition; ARCHIVED
+ * students have left the school and are no longer billed.
+ */
+export const BILLABLE_ENROLLMENT_STATUSES: readonly EnrollmentStatusValue[] = ["ACTIVE", "PENDING"];
+
+/**
+ * Monthly fee for a student, in minor units: the per-student override wins (even when
+ * lower than the level fee), otherwise the level fee. `null` when nothing usable is
+ * configured — such students are never billed a zero-amount invoice.
+ */
+export function resolveMonthlyFeeCents(overrideCents: number | null | undefined, levelFeeCents: number | null | undefined): number | null {
+  const fee = overrideCents ?? levelFeeCents ?? null;
+  return fee !== null && fee > 0 ? fee : null;
+}
 
 export interface Balance {
   amountCents: number;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allocatePayment, applyAllocations, effectiveStatus, openInvoicesOf, reverseAllocations, periodDueDate, periodLabel, planMonthlyInvoice, remaining } from "./billing";
+import { allocatePayment, applyAllocations, BILLABLE_ENROLLMENT_STATUSES, effectiveStatus, openInvoicesOf, resolveMonthlyFeeCents, reverseAllocations, periodDueDate, periodLabel, planMonthlyInvoice, remaining } from "./billing";
 
 const d = (iso: string) => new Date(`${iso}T00:00:00Z`);
 
@@ -80,5 +80,29 @@ describe("payment reversal", () => {
     expect(allocations).toEqual([{ invoiceId: "oct", amountCents: 10000 }]);
     expect(leftoverCents).toBe(0);
     expect(applyAllocations(reversed, allocations).find((i) => i.id === "oct")?.paidCents).toBe(10000);
+  });
+});
+
+describe("BILLABLE_ENROLLMENT_STATUSES", () => {
+  it("bills active and pending enrollments, never archived ones", () => {
+    expect(BILLABLE_ENROLLMENT_STATUSES).toContain("ACTIVE");
+    expect(BILLABLE_ENROLLMENT_STATUSES).toContain("PENDING");
+    expect(BILLABLE_ENROLLMENT_STATUSES).not.toContain("ARCHIVED");
+  });
+});
+
+describe("resolveMonthlyFeeCents", () => {
+  it("lets the per-student override win over the level fee", () => {
+    expect(resolveMonthlyFeeCents(18000, 25000)).toBe(18000);
+    expect(resolveMonthlyFeeCents(null, 25000)).toBe(25000);
+    expect(resolveMonthlyFeeCents(undefined, 25000)).toBe(25000);
+  });
+
+  it("returns null when no usable fee is configured, so no zero-amount invoice is created", () => {
+    expect(resolveMonthlyFeeCents(null, null)).toBeNull();
+    expect(resolveMonthlyFeeCents(undefined, undefined)).toBeNull();
+    expect(resolveMonthlyFeeCents(null, 0)).toBeNull();
+    expect(resolveMonthlyFeeCents(0, 25000)).toBeNull();
+    expect(resolveMonthlyFeeCents(-100, 25000)).toBeNull();
   });
 });
