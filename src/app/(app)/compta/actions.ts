@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { ForbiddenError } from "@/core/domain/errors";
+import { can } from "@/core/domain/rbac/role";
 import { periodOf, statusAfterPayment } from "@/core/domain/finance/billing";
 import { toMinorUnits } from "@/core/domain/finance/money";
 import { generateMonthlyInvoices, type GenerationResult } from "@/infrastructure/billing/monthly-invoices";
@@ -33,8 +34,10 @@ export const recordPayment = secureAction(
       type: z.enum(["monthly", "custom"]).default("monthly"),
       amount: z.coerce.number().positive().max(1_000_000_000),
       method: z.enum(METHODS),
-      /** "YYYY-MM" the monthly payment is for; ignored for custom payments. */
+      /** "YYYY-MM" the payment is for. A custom payment without a month is a one-off fee (inscription, tenue…). */
       period: z.string().regex(/^\d{4}-\d{2}$/).optional(),
+      /** Custom payment only: the amount becomes the student's monthly fee (editable later on the student page). */
+      setAsMonthlyFee: z.string().optional().transform((v) => v === "on"),
       description: text(160),
       reference: reference,
     }),
@@ -44,7 +47,8 @@ export const recordPayment = secureAction(
       studentId: i.studentId,
       method: i.method,
       type: i.type,
-      period: i.type === "monthly" ? (i.period ?? null) : null,
+      period: i.period ?? null,
+      setAsMonthlyFee: i.type === "custom" && i.setAsMonthlyFee,
       ...(data?.status === "ok"
         ? { amountCents: data.amountCents, allocations: data.allocations, alreadyRecorded: data.alreadyRecorded }
         : { outcome: data?.status }),
@@ -60,8 +64,11 @@ export const recordPayment = secureAction(
     const currency = await getSchoolCurrency(student.schoolId);
     const currentPeriod = periodOf(localParts(new Date()).date);
     // Monthly payments carry a month (default: current; at most one month ahead, matching the
-    // form's window); custom payments (inscription, tenue…) have no month and never clash.
-    const period = input.type === "custom" ? null : (input.period ?? currentPeriod);
+    // form's window); a custom payment carries one only when the form picked it, otherwise it is
+    // a one-off fee (inscription, tenue…) with no month that never clashes.
+    const period = input.type === "custom" ? (input.period ?? null) : (input.period ?? currentPeriod);
+    const setMonthlyFee = input.type === "custom" && input.setAsMonthlyFee && period !== null;
+    if (setMonthlyFee && !can(principal.role, "user:manage")) throw new ForbiddenError("student:fee-forbidden");
     if (period !== null && period > shiftPeriod(currentPeriod, 1)) {
       throw new ForbiddenError("payment:period-future");
     }
@@ -77,9 +84,9 @@ export const recordPayment = secureAction(
 
     const recorded = await recordStudentPayment({
       requestId: input.requestId, schoolId: student.schoolId, studentId: student.id,
-      kind: input.type === "custom" ? "OTHER" : "TUITION",
+      kind: period === null ? "OTHER" : "TUITION",
       amountCents: toMinorUnits(input.amount, currency), method: input.method, description: input.description,
-      reference: input.reference, recordedById: principal.userId, period: period ?? undefined,
+      reference: input.reference, recordedById: principal.userId, period: period ?? undefined, setMonthlyFee,
     });
 
     revalidatePayments(student.id);
