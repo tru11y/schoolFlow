@@ -48,7 +48,7 @@ export const recordPayment = secureAction(
       method: i.method,
       type: i.type,
       period: i.period ?? null,
-      setAsMonthlyFee: i.type === "custom" && i.setAsMonthlyFee,
+      setAsMonthlyFee: i.type === "custom" && i.period !== undefined && i.setAsMonthlyFee,
       ...(data?.status === "ok"
         ? { amountCents: data.amountCents, allocations: data.allocations, alreadyRecorded: data.alreadyRecorded }
         : { outcome: data?.status }),
@@ -65,10 +65,11 @@ export const recordPayment = secureAction(
     const currentPeriod = periodOf(localParts(new Date()).date);
     // Monthly payments carry a month (default: current; at most one month ahead, matching the
     // form's window); a custom payment carries one only when the form picked it, otherwise it is
-    // a one-off fee (inscription, tenue…) with no month that never clashes.
+    // a one-off fee (inscription, tenue…) with no month. A month, whatever the type, is guarded
+    // below against a second payment for the same period.
     const period = input.type === "custom" ? (input.period ?? null) : (input.period ?? currentPeriod);
-    const setMonthlyFee = input.type === "custom" && input.setAsMonthlyFee && period !== null;
-    if (setMonthlyFee && !can(principal.role, "user:manage")) throw new ForbiddenError("student:fee-forbidden");
+    // Changing a student's fee needs the student-management right; without it the flag is ignored.
+    const setMonthlyFee = input.type === "custom" && input.setAsMonthlyFee && period !== null && can(principal.role, "user:manage");
     if (period !== null && period > shiftPeriod(currentPeriod, 1)) {
       throw new ForbiddenError("payment:period-future");
     }

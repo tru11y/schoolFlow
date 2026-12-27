@@ -159,12 +159,13 @@ export function recordStudentPayment(input: NewPayment, now: Date = new Date()):
     };
 
     if (input.setMonthlyFee && input.kind === "TUITION") {
-      await tx.studentProfile.updateMany({ where: { userId: studentId, schoolId }, data: { monthlyFeeCents: amountCents } });
-      const invoice = await tx.invoice.findFirst({
+      const { count } = await tx.studentProfile.updateMany({ where: { userId: studentId, schoolId }, data: { monthlyFeeCents: amountCents } });
+      const invoice = count === 0 ? null : await tx.invoice.findFirst({
         where: { studentId, schoolId, period: input.period ?? period, deletedAt: null, carriedToInvoiceId: null },
-        select: { id: true, paidCents: true, carriedOverCents: true, dueDate: true },
+        select: { id: true, amountCents: true, paidCents: true, carriedOverCents: true, dueDate: true },
       });
-      if (invoice) {
+      // Only an invoice still open is re-priced; a settled one keeps its amount.
+      if (invoice && invoice.paidCents < invoice.amountCents && invoice.paidCents <= amountCents + invoice.carriedOverCents) {
         const repriced = { amountCents: amountCents + invoice.carriedOverCents, paidCents: invoice.paidCents, dueDate: invoice.dueDate };
         await tx.invoice.update({
           where: { id: invoice.id },

@@ -165,18 +165,18 @@ export function PaymentForm({ students, currency, defaultDescription, currentPer
       </div>
 
       <label className="grid gap-1 text-sm">
-          Mois concerné
-          <select value={period} onChange={(e) => changePeriod(e.target.value)} className={field}>
-            {type === "custom" ? <option value="">Sans mois (autre frais : inscription, tenue…)</option> : null}
-            {monthOptions.map((c) => (
-              <option key={c.period} value={c.period} disabled={c.state === "paid"}>
-                {periodLabel(c.period)}
-                {c.state === "paid" ? " · déjà payé" : ""}
-                {c.state === "due" ? " · impayé" : ""}
-              </option>
-            ))}
-          </select>
-        </label>
+        Mois concerné
+        <select value={period} onChange={(e) => changePeriod(e.target.value)} className={field}>
+          {type === "custom" ? <option value="">Sans mois (autre frais : inscription, tenue…)</option> : null}
+          {monthOptions.map((c) => (
+            <option key={c.period} value={c.period} disabled={c.state === "paid"}>
+              {periodLabel(c.period)}
+              {c.state === "paid" ? " · déjà payé" : ""}
+              {c.state === "due" ? " · impayé" : ""}
+            </option>
+          ))}
+        </select>
+      </label>
 
       {student ? (
         <dl className="grid grid-cols-3 gap-2 text-sm" aria-live="polite">
