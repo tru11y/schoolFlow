@@ -11,6 +11,7 @@ import { tenantPrisma } from "@/infrastructure/db/tenant-prisma";
 import { requirePagePermission } from "@/presentation/auth/guards";
 import { Badge, Card, PageTitle, StatCard } from "@/presentation/components/ui";
 import { ExportButton } from "@/presentation/components/export-button";
+import { AutoSubmitForm } from "./auto-submit-form";
 import { PayDialog } from "./compta-controls";
 import { DangerZone } from "./danger-zone";
 import { GenerateInvoices } from "./generate-invoices";
@@ -196,7 +197,7 @@ export default async function ComptaPage({ searchParams }: { searchParams: Promi
         />
       </div>
 
-            <form method="get" action="/compta" aria-label="Filtrer par mois et par niveau" className="mb-4 flex flex-wrap items-end gap-3">
+            <AutoSubmitForm action="/compta" label="Filtrer par mois et par niveau">
         {filter ? <input type="hidden" name="status" value={filter} /> : null}
         <label className="grid gap-1 text-sm">
           <span className="text-xs text-ink/60">Mois</span>
@@ -224,13 +225,7 @@ export default async function ComptaPage({ searchParams }: { searchParams: Promi
             ))}
           </select>
         </label>
-        <button
-          type="submit"
-          className="min-h-9 rounded-2xl bg-accent px-4 py-2 text-sm font-medium text-canvas outline-none transition focus-visible:ring-2 focus-visible:ring-accent active:scale-95"
-        >
-          Filtrer
-        </button>
-      </form>
+      </AutoSubmitForm>
       <nav aria-label="Filtrer par statut" className="mb-4 flex gap-2 overflow-x-auto pb-1">
         {FILTERS.map((f) => (
           <Link
