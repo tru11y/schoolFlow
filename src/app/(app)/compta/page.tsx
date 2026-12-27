@@ -420,7 +420,7 @@ export default async function ComptaPage({ searchParams }: { searchParams: Promi
                   </div>
                   {canManagePayments ? (
                     <div className="mt-2 flex justify-end">
-                      <PaymentRowActions currency={symbol} exponent={CURRENCIES[currency].exponent} payment={{ id: p.id, amount: p.amountCents / 10 ** CURRENCIES[currency].exponent, method: p.method, description: p.description, paidAt: p.paidAt.toISOString().slice(0, 10), reference: p.reference }} />
+                      <PaymentRowActions currency={symbol} exponent={CURRENCIES[currency].exponent} payment={{ id: p.id, amount: p.amountCents / 10 ** CURRENCIES[currency].exponent, method: p.method, description: p.description, paidAt: p.paidAt.toISOString().slice(0, 10), reference: p.reference, period: p.period }} />
                     </div>
                   ) : null}
                 </div>
@@ -479,6 +479,7 @@ export default async function ComptaPage({ searchParams }: { searchParams: Promi
                             description: p.description,
                             paidAt: p.paidAt.toISOString().slice(0, 10),
                             reference: p.reference,
+                            period: p.period,
                           }}
                         />
                       </td>

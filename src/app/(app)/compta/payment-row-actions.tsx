@@ -2,6 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition, type RefObject } from "react";
+import { periodLabel } from "@/core/domain/finance/billing";
+import { shiftPeriod } from "./payment-options";
 import { deletePayment, updatePayment, type PaymentChangeResult } from "./actions";
 
 export interface PaymentView {
@@ -13,6 +15,8 @@ export interface PaymentView {
   /** YYYY-MM-DD */
   paidAt: string;
   reference: string | null;
+  /** "YYYY-MM" the payment is booked on; null for one-off fees (no month). */
+  period: string | null;
 }
 
 const METHODS = [
@@ -21,6 +25,14 @@ const METHODS = [
   { value: "TRANSFER", label: "Virement" },
   { value: "CHEQUE", label: "Chèque" },
 ] as const;
+
+/** Months offered when moving a payment: 24 back to next month, always including its current one. */
+function monthOptions(current: string): string[] {
+  const now = new Date();
+  const thisMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  const months = Array.from({ length: 26 }, (_, i) => shiftPeriod(thisMonth, 1 - i));
+  return months.includes(current) ? months : [current, ...months].sort((a, b) => b.localeCompare(a));
+}
 
 const REASONS = ["Frais d'inscription", "Scolarité mensuelle"] as const;
 
@@ -55,6 +67,8 @@ export function PaymentRowActions({ payment, currency, exponent }: Props) {
   const errorOf = (res: Response): string | null => {
     if (!res.ok) return res.error.fieldErrors ? "Vérifiez les champs." : res.error.message;
     if (res.data.status === "not_found") return "Paiement introuvable ou déjà supprimé.";
+    if (res.data.status === "duplicate_month") return `Un paiement est déjà enregistré pour ce mois (${periodLabel(res.data.period)}).`;
+    if (res.data.status === "invalid_period") return `Mois non autorisé (${periodLabel(res.data.period)}) : au plus le mois prochain.`;
     if (res.data.status === "overpay") return `Montant supérieur au solde dû (${fmt(res.data.outstandingCents / 10 ** exponent)}).`;
     return null;
   };
@@ -98,6 +112,13 @@ export function PaymentRowActions({ payment, currency, exponent }: Props) {
             <label className="grid gap-1 text-sm">Date de versement
               <input name="paidAt" type="date" required defaultValue={payment.paidAt} className={field} />
             </label>
+            {payment.period ? (
+              <label className="grid gap-1 text-sm">Mois concerné
+                <select name="period" defaultValue={payment.period} className={field}>
+                  {monthOptions(payment.period).map((p) => <option key={p} value={p}>{periodLabel(p)}</option>)}
+                </select>
+              </label>
+            ) : null}
             <label className="grid gap-1 text-sm">Référence du reçu
               <input name="reference" maxLength={80} defaultValue={payment.reference ?? ""} className={field} />
             </label>
@@ -109,7 +130,7 @@ export function PaymentRowActions({ payment, currency, exponent }: Props) {
           <label className="grid gap-1 text-sm">Motif de la modification
             <input name="reason" required maxLength={200} placeholder="Ex. erreur de saisie du montant" className={field} />
           </label>
-          <p className="text-xs text-ink/70">Le solde de l&apos;élève est recalculé et le reçu PDF certifié est régénéré.</p>
+          <p className="text-xs text-ink/70">Le solde de l&apos;élève est recalculé et le reçu PDF certifié est régénéré. Un changement de mois est tracé dans le journal avec le motif.</p>
           {error ? <p role="alert" className="text-sm text-danger">{error}</p> : null}
           <button disabled={pending} className="min-h-12 rounded-2xl bg-accent px-5 font-medium text-canvas outline-none transition focus-visible:ring-2 focus-visible:ring-ink active:scale-95 disabled:opacity-60">
             {pending ? "Enregistrement…" : "Enregistrer les modifications"}
