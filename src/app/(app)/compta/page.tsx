@@ -51,7 +51,8 @@ export default async function ComptaPage({ searchParams }: { searchParams: Promi
 
   const local = localParts(new Date());
   const today = new Date(local.date);
-  const monthStart = new Date(`${periodOf(local.date)}-01T00:00:00.000Z`);
+  const currentPeriod = periodOf(local.date);
+  const monthStart = new Date(`${currentPeriod}-01T00:00:00.000Z`);
 
   const scope = await financeStudentScope(db, principal);
   const scopeWhere = studentScopeWhere(scope);
@@ -86,7 +87,12 @@ export default async function ComptaPage({ searchParams }: { searchParams: Promi
       take: 500,
       include: { student: { select: { firstName: true, lastName: true, profile: { select: { level: true } } } } },
     }),
-    db.payment.aggregate({ _sum: { amountCents: true }, where: { deletedAt: null, ...scopeWhere, paidAt: { gte: monthStart } } }),
+    // Collected "this month" follows the month a payment is booked on (it can be moved); month-less
+    // payments (one-off fees) count on the day they were received.
+    db.payment.aggregate({
+      _sum: { amountCents: true },
+      where: { deletedAt: null, ...scopeWhere, OR: [{ period: currentPeriod }, { period: null, paidAt: { gte: monthStart } }] },
+    }),
     canWrite ? loadPayerSummaries(db, currency) : Promise.resolve([]),
     db.studentProfile.findMany({
       where: { status: "ACTIVE", ...(scope.all ? {} : { userId: { in: scope.studentIds } }) },
@@ -189,7 +195,7 @@ export default async function ComptaPage({ searchParams }: { searchParams: Promi
       </div>
 
       <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard index={0} icon="wallet" tone="mint" label="Encaissé ce mois" value={formatMoney(collected._sum.amountCents ?? 0, currency)} />
+        <StatCard index={0} icon="wallet" tone="mint" label="Encaissé pour ce mois" hint="Selon le mois d'imputation" value={formatMoney(collected._sum.amountCents ?? 0, currency)} />
         <StatCard
           index={1}
           icon="receipt"
