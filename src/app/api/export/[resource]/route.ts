@@ -34,6 +34,8 @@ interface Sheet {
 }
 interface Resource {
   permission: Permission;
+  /** The resource can also be exported as a formatted .xlsx (`?format=xlsx`). */
+  xlsx?: true;
   build: (db: Db, principal: Principal, params: URLSearchParams) => Promise<Sheet>;
 }
 
@@ -132,6 +134,7 @@ const RESOURCES: Record<string, Resource> = {
   },
   payments: {
     permission: "finance:read",
+    xlsx: true,
     async build(db, principal, params) {
       const scope = await financeStudentScope(db, principal);
       if (!scope.all) throw new ForbiddenError("finance:read");
@@ -311,24 +314,24 @@ export async function GET(req: Request, { params }: { params: Promise<{ resource
   const search = new URL(req.url).searchParams;
   const format = search.get("format") ?? "csv";
   if (format !== "csv" && format !== "xlsx") return new Response("Format non pris en charge (csv ou xlsx)", { status: 400 });
-  const rawPeriod = search.get("period");
-  if (rawPeriod && !isPeriod(rawPeriod)) return new Response("Mois invalide (AAAA-MM)", { status: 400 });
 
   let principal: Principal;
   let sheet: Sheet;
   try {
     principal = await requirePermission(resource.permission);
+    // Validated after the permission check, and before any query runs.
+    const rawPeriod = search.get("period");
+    if (rawPeriod && !isPeriod(rawPeriod)) return new Response("Mois invalide (AAAA-MM)", { status: 400 });
+    if (format === "xlsx" && !resource.xlsx) return new Response("Export Excel indisponible pour cette ressource", { status: 400 });
     sheet = await resource.build(tenantPrisma(principal), principal, search);
   } catch (err) {
     if (err instanceof ForbiddenError) return new Response("Forbidden", { status: 403 });
     throw err;
   }
 
-  if (format === "xlsx" && !sheet.title) return new Response("Export Excel indisponible pour cette ressource", { status: 400 });
-
   await container().audit.record({
     schoolId: principal.schoolId, actorId: principal.userId, actorRole: principal.role,
-    action: "data.export", resource: name, resourceId: `${sheet.rows.length} lignes (${format})`, outcome: "SUCCESS",
+    action: "data.export", resource: name, resourceId: `${sheet.rows.length} lignes${format === "xlsx" ? " (xlsx)" : ""}`, outcome: "SUCCESS",
     ip: req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null, userAgent: req.headers.get("user-agent"),
   });
 
