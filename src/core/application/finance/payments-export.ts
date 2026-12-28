@@ -36,6 +36,14 @@ export interface PaymentsSheet {
   numberFormats: Record<number, string>;
 }
 
+/** [first day − 1 day, first day of next month + 1 day) as UTC instants: covers any local-time month boundary. */
+export const monthWindow = (period: string): { gte: Date; lt: Date } => {
+  const start = new Date(`${period}-01T00:00:00.000Z`);
+  const next = new Date(start);
+  next.setUTCMonth(next.getUTCMonth() + 1);
+  return { gte: new Date(start.getTime() - 86_400_000), lt: new Date(next.getTime() + 86_400_000) };
+};
+
 const HEADERS = ["N°", "Date", "Date d'enregistrement", "Élève", "Niveau", "Mois", "Type", "Description", "Mode", "Montant", "Référence", "Montant perso", "Enregistré par"] as const;
 const AMOUNT_COLUMN = HEADERS.indexOf("Montant");
 const STUDENT_COLUMN = HEADERS.indexOf("Élève");

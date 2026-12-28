@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { toCsv } from "@/core/domain/export/csv";
-import { amountCell, buildPaymentsSheet, type ExportedPayment } from "./payments-export";
+import { amountCell, buildPaymentsSheet, monthWindow, type ExportedPayment } from "./payments-export";
 
 const payment = (over: Partial<ExportedPayment> = {}): ExportedPayment => ({
   id: "p1",
@@ -88,6 +88,14 @@ describe("title and total", () => {
   it("keeps the CSV rows free of the total line", () => {
     const sheet = buildPaymentsSheet([payment()], "FCFA");
     expect(toCsv(sheet.headers, sheet.rows)).not.toContain("TOTAL");
+  });
+});
+
+describe("monthWindow", () => {
+  it("spans the month plus a day of slack on each side", () => {
+    const { gte, lt } = monthWindow("2026-12");
+    expect(gte.toISOString()).toBe("2026-11-30T00:00:00.000Z");
+    expect(lt.toISOString()).toBe("2027-01-02T00:00:00.000Z");
   });
 });
 

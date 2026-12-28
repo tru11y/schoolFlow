@@ -8,7 +8,7 @@ import { loadReadableLevels } from "@/app/(app)/cahier-de-texte/scopes";
 import { listLevels } from "@/infrastructure/db/levels";
 import { toCsv } from "@/core/domain/export/csv";
 import { tableToXlsx } from "@/infrastructure/xlsx/write-table";
-import { buildPaymentsSheet } from "@/core/application/finance/payments-export";
+import { buildPaymentsSheet, monthWindow } from "@/core/application/finance/payments-export";
 import { ROLES, type Permission, type Role } from "@/core/domain/rbac/role";
 import { ROLE_LABELS } from "@/core/domain/rbac/user-management";
 import { ENROLLMENT_STATUSES, STATUS_LABELS, type EnrollmentStatusValue } from "@/core/domain/students/student";
@@ -41,7 +41,7 @@ const INVOICE_STATUS = { PAID: "Payée", PARTIAL: "Partielle", PENDING: "Impayé
 const ATTENDANCE = { PRESENT: "Présent", ABSENT: "Absent", LATE: "Retard" } as const;
 
 const isStatus = (v: string | undefined): v is EnrollmentStatusValue => ENROLLMENT_STATUSES.some((s) => s === v);
-const isPeriod = (v: string | undefined): v is string => /^\d{4}-\d{2}$/.test(v ?? "");
+const isPeriod = (v: string | undefined): v is string => /^\d{4}-(0[1-9]|1[0-2])$/.test(v ?? "");
 const isRole = (v: string | undefined): v is Role => ROLES.some((r) => r === v);
 const severityOf = (m: unknown): string =>
   typeof m === "object" && m !== null && "severity" in m ? String((m as { severity: unknown }).severity) : "INFO";
@@ -138,8 +138,14 @@ const RESOURCES: Record<string, Resource> = {
       const currency = await getSchoolCurrency(principal.schoolId);
       const period = isPeriod(params.get("period") ?? undefined) ? params.get("period")! : undefined;
       const level = params.get("level") ?? undefined;
+      // The query only narrows (month with a day of slack for legacy rows without a period, and level);
+      // buildPaymentsSheet applies the exact filters.
       const payments = await db.payment.findMany({
-        where: { deletedAt: null },
+        where: {
+          deletedAt: null,
+          ...(period ? { OR: [{ period }, { period: null, paidAt: monthWindow(period) }] } : {}),
+          ...(level ? { student: { profile: { level } } } : {}),
+        },
         orderBy: { paidAt: "desc" },
         include: {
           student: { select: { firstName: true, lastName: true, profile: { select: { level: true } } } },
@@ -302,9 +308,14 @@ export async function GET(req: Request, { params }: { params: Promise<{ resource
   const resource = RESOURCES[name];
   if (!resource) return new Response("Not found", { status: 404 });
 
+  const search = new URL(req.url).searchParams;
+  const format = search.get("format") ?? "csv";
+  if (format !== "csv" && format !== "xlsx") return new Response("Format non pris en charge (csv ou xlsx)", { status: 400 });
+  const rawPeriod = search.get("period");
+  if (rawPeriod && !isPeriod(rawPeriod)) return new Response("Mois invalide (AAAA-MM)", { status: 400 });
+
   let principal: Principal;
   let sheet: Sheet;
-  const search = new URL(req.url).searchParams;
   try {
     principal = await requirePermission(resource.permission);
     sheet = await resource.build(tenantPrisma(principal), principal, search);
@@ -313,14 +324,16 @@ export async function GET(req: Request, { params }: { params: Promise<{ resource
     throw err;
   }
 
+  if (format === "xlsx" && !sheet.title) return new Response("Export Excel indisponible pour cette ressource", { status: 400 });
+
   await container().audit.record({
     schoolId: principal.schoolId, actorId: principal.userId, actorRole: principal.role,
-    action: "data.export", resource: name, resourceId: `${sheet.rows.length} lignes`, outcome: "SUCCESS",
+    action: "data.export", resource: name, resourceId: `${sheet.rows.length} lignes (${format})`, outcome: "SUCCESS",
     ip: req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null, userAgent: req.headers.get("user-agent"),
   });
 
   const date = localParts(new Date()).date;
-  if (search.get("format") === "xlsx" && sheet.title) {
+  if (format === "xlsx" && sheet.title) {
     const file = await tableToXlsx({
       sheetName: name, title: sheet.title, subtitle: `Exporté le ${date.split("-").reverse().join("/")}`,
       headers: sheet.headers, rows: sheet.rows, totalRow: sheet.totalRow, numberFormats: sheet.numberFormats,
