@@ -7,6 +7,8 @@ const METHOD = { CASH: "Espèces", MOBILE_MONEY: "Mobile Money", TRANSFER: "Vire
 export interface ExportedPayment {
   id: string;
   paidAt: Date;
+  /** When the payment was entered in the system (can differ from `paidAt`). */
+  createdAt: Date;
   /** "YYYY-MM"; legacy rows have none and fall back to the school-local month of `paidAt`. */
   period: string | null;
   kind: string;
@@ -34,7 +36,7 @@ export interface PaymentsSheet {
   numberFormats: Record<number, string>;
 }
 
-const HEADERS = ["Date", "Élève", "Niveau", "Mois", "Type", "Description", "Mode", "Montant", "Référence", "Montant perso", "Enregistré par"] as const;
+const HEADERS = ["N°", "Date", "Date d'enregistrement", "Élève", "Niveau", "Mois", "Type", "Description", "Mode", "Montant", "Référence", "Montant perso", "Enregistré par"] as const;
 const AMOUNT_COLUMN = HEADERS.indexOf("Montant");
 const STUDENT_COLUMN = HEADERS.indexOf("Élève");
 const VALID_PERIOD = /^\d{4}-(0[1-9]|1[0-2])$/;
@@ -53,15 +55,17 @@ export function buildPaymentsSheet(
   const { exponent } = CURRENCIES[currency];
   const totalCents = kept.reduce((sum, p) => sum + p.amountCents, 0);
   const totalRow: (string | number)[] = HEADERS.map(() => "");
-  totalRow[STUDENT_COLUMN] = "TOTAL";
+  totalRow[STUDENT_COLUMN] = `TOTAL (${kept.length} ligne${kept.length > 1 ? "s" : ""})`;
   totalRow[AMOUNT_COLUMN] = amountCell(totalCents, currency);
   return {
     title: `Paiements — ${filters.period ? periodLabel(filters.period) : "tous les mois"}${filters.level ? ` · ${filters.level}` : ""}`,
     totalRow,
     numberFormats: { [AMOUNT_COLUMN]: exponent === 0 ? "#,##0" : `#,##0.${"0".repeat(exponent)}` },
     headers: HEADERS.map((h) => (h === "Montant" ? `Montant (${currency})` : h)),
-    rows: kept.map((p) => [
+    rows: kept.map((p, i) => [
+      i + 1,
       localParts(p.paidAt).date,
+      localParts(p.createdAt).date,
       `${p.student.lastName} ${p.student.firstName}`,
       p.student.profile?.level ?? "",
       monthOf(p),
