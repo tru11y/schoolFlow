@@ -195,7 +195,7 @@ export default async function ComptaPage({ searchParams }: { searchParams: Promi
       </div>
 
       <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard index={0} icon="wallet" tone="mint" label="Encaissé ce mois" value={formatMoney(collected._sum.amountCents ?? 0, currency)} />
+        <StatCard index={0} icon="wallet" tone="mint" label="Encaissé pour ce mois" hint="Selon le mois d'imputation" value={formatMoney(collected._sum.amountCents ?? 0, currency)} />
         <StatCard
           index={1}
           icon="receipt"
