@@ -7,6 +7,7 @@ import { financeStudentScope } from "@/core/application/finance/student-scope";
 import { loadReadableLevels } from "@/app/(app)/cahier-de-texte/scopes";
 import { listLevels } from "@/infrastructure/db/levels";
 import { toCsv } from "@/core/domain/export/csv";
+import { tableToXlsx } from "@/infrastructure/xlsx/write-table";
 import { buildPaymentsSheet } from "@/core/application/finance/payments-export";
 import { ROLES, type Permission, type Role } from "@/core/domain/rbac/role";
 import { ROLE_LABELS } from "@/core/domain/rbac/user-management";
@@ -25,6 +26,11 @@ type Db = ReturnType<typeof tenantPrisma>;
 interface Sheet {
   headers: string[];
   rows: unknown[][];
+  /** Present on sheets that also export as a formatted .xlsx (`?format=xlsx`). */
+  title?: string;
+  /** Closing line (totals), bolded in the .xlsx only: a CSV stays one record per line. */
+  totalRow?: unknown[];
+  numberFormats?: Record<number, string>;
 }
 interface Resource {
   permission: Permission;
@@ -297,12 +303,11 @@ export async function GET(req: Request, { params }: { params: Promise<{ resource
   if (!resource) return new Response("Not found", { status: 404 });
 
   let principal: Principal;
-  let headers: string[];
-  let rows: unknown[][];
+  let sheet: Sheet;
+  const search = new URL(req.url).searchParams;
   try {
     principal = await requirePermission(resource.permission);
-    const search = new URL(req.url).searchParams;
-    ({ headers, rows } = await resource.build(tenantPrisma(principal), principal, search));
+    sheet = await resource.build(tenantPrisma(principal), principal, search);
   } catch (err) {
     if (err instanceof ForbiddenError) return new Response("Forbidden", { status: 403 });
     throw err;
@@ -310,12 +315,25 @@ export async function GET(req: Request, { params }: { params: Promise<{ resource
 
   await container().audit.record({
     schoolId: principal.schoolId, actorId: principal.userId, actorRole: principal.role,
-    action: "data.export", resource: name, resourceId: `${rows.length} lignes`, outcome: "SUCCESS",
+    action: "data.export", resource: name, resourceId: `${sheet.rows.length} lignes`, outcome: "SUCCESS",
     ip: req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null, userAgent: req.headers.get("user-agent"),
   });
 
   const date = localParts(new Date()).date;
-  return new Response(toCsv(headers, rows), {
+  if (search.get("format") === "xlsx" && sheet.title) {
+    const file = await tableToXlsx({
+      sheetName: name, title: sheet.title, subtitle: `Exporté le ${date.split("-").reverse().join("/")}`,
+      headers: sheet.headers, rows: sheet.rows, totalRow: sheet.totalRow, numberFormats: sheet.numberFormats,
+    });
+    return new Response(new Uint8Array(file), {
+      headers: {
+        "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "Content-Disposition": `attachment; filename="${name}-${date}.xlsx"`,
+        "Cache-Control": "private, no-store",
+      },
+    });
+  }
+  return new Response(toCsv(sheet.headers, sheet.rows), {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
       "Content-Disposition": `attachment; filename="${name}-${date}.csv"`,

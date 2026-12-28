@@ -186,7 +186,7 @@ export default async function ComptaPage({ searchParams }: { searchParams: Promi
         <PageTitle title="Comptabilité" subtitle={`Mensualités, arriérés et reçus certifiés · ${periodLabel(periodOf(local.date))}`} />
         <div className="flex flex-wrap items-start gap-3">
           {scope.all ? <ExportButton resource="invoices" label="Exporter les factures" /> : null}
-          {scope.all ? <ExportButton resource="payments" params={{ period, level }} label="Exporter les paiements" /> : null}
+          {scope.all ? <ExportButton resource="payments" params={{ period, level, format: "xlsx" }} label="Exporter les paiements (Excel)" /> : null}
           {canWrite ? <GenerateInvoices month={periodLabel(periodOf(local.date))} currency={currency} /> : null}
           {canWrite ? (
             <PayDialog students={summaries} currency={symbol} defaultDescription={`Mensualité ${periodLabel(periodOf(local.date))}`} />
@@ -400,7 +400,7 @@ export default async function ComptaPage({ searchParams }: { searchParams: Promi
 
       <div className="mb-3 mt-8 flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-lg font-semibold">{period ? `Paiements de ${periodLabel(period)}` : "Paiements par mois"}{level ? ` · ${level}` : ""}</h2>
-        <ExportButton resource="payments" params={{ period, level }} label="Exporter les paiements" />
+        <ExportButton resource="payments" params={{ period, level }} label="Exporter les paiements (CSV)" />
       </div>
 
       {/* Mobile: payment cards grouped by period */}
