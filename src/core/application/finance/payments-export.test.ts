@@ -50,6 +50,35 @@ describe("buildPaymentsSheet", () => {
   });
 });
 
+describe("title and total", () => {
+  it("titles the sheet with the month and level, or all months", () => {
+    expect(buildPaymentsSheet([], "FCFA", { period: "2026-12" }).title).toBe("Paiements — Décembre 2026");
+    expect(buildPaymentsSheet([], "FCFA", { period: "2026-12", level: "6e" }).title).toBe("Paiements — Décembre 2026 · 6e");
+    expect(buildPaymentsSheet([], "FCFA").title).toBe("Paiements — tous les mois");
+  });
+
+  it("totals the kept rows only, in the amount column", () => {
+    const rows = [payment({ amountCents: 15000 }), payment({ id: "p2", amountCents: 5000 }), payment({ id: "p3", period: "2026-04", amountCents: 999 })];
+    const sheet = buildPaymentsSheet(rows, "FCFA", { period: "2026-03" });
+    expect(sheet.totalRow).toHaveLength(sheet.headers.length);
+    expect(sheet.totalRow[1]).toBe("TOTAL");
+    expect(sheet.totalRow[7]).toBe(20000);
+  });
+
+  it("totals to zero for an empty month and formats amounts by currency", () => {
+    expect(buildPaymentsSheet([], "FCFA").totalRow[7]).toBe(0);
+    expect(buildPaymentsSheet([], "FCFA").numberFormats[7]).toBe("#,##0");
+    expect(buildPaymentsSheet([], "EUR").numberFormats[7]).toBe("#,##0.00");
+  });
+
+  it("appends the total as the last CSV line", () => {
+    const sheet = buildPaymentsSheet([payment()], "FCFA");
+    const lines = toCsv(sheet.headers, [...sheet.rows, sheet.totalRow]).trimEnd().split("\r\n");
+    expect(lines.at(-1)).toContain("TOTAL");
+    expect(lines.at(-1)).toContain("15000");
+  });
+});
+
 describe("amountCell", () => {
   it("scales by the currency exponent", () => {
     expect(amountCell(15000, "FCFA")).toBe(15000);

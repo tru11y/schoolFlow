@@ -1,5 +1,5 @@
 import { localParts } from "@/core/domain/attendance/policy";
-import { periodOf } from "@/core/domain/finance/billing";
+import { periodLabel, periodOf } from "@/core/domain/finance/billing";
 import { CURRENCIES, type CurrencyCode } from "@/core/domain/finance/money";
 
 const METHOD = { CASH: "Espèces", MOBILE_MONEY: "Mobile Money", TRANSFER: "Virement", CHEQUE: "Chèque" } as const;
@@ -24,16 +24,36 @@ const monthOf = (p: Pick<ExportedPayment, "period" | "paidAt">): string => p.per
 /** Amount as a real number in major units; toCsv writes numbers with a decimal comma. */
 export const amountCell = (cents: number, currency: CurrencyCode): number => cents / 10 ** CURRENCIES[currency].exponent;
 
-/** Payments CSV sheet, optionally narrowed to one month ("YYYY-MM") and/or one class level. */
+export interface PaymentsSheet {
+  title: string;
+  headers: string[];
+  rows: (string | number)[][];
+  /** Closing line: the sum of the amount column. */
+  totalRow: (string | number)[];
+  /** Excel number formats by column index (amounts). */
+  numberFormats: Record<number, string>;
+}
+
+const AMOUNT_COLUMN = 7;
+
+/** Payments sheet (title, rows, total), optionally narrowed to one month ("YYYY-MM") and/or one class level. */
 export function buildPaymentsSheet(
   payments: ExportedPayment[],
   currency: CurrencyCode,
   filters: { period?: string; level?: string } = {},
-): { headers: string[]; rows: (string | number)[][] } {
+): PaymentsSheet {
   const kept = payments.filter(
     (p) => (!filters.period || monthOf(p) === filters.period) && (!filters.level || p.student.profile?.level === filters.level),
   );
+  const { exponent } = CURRENCIES[currency];
+  const totalCents = kept.reduce((sum, p) => sum + p.amountCents, 0);
+  const totalRow: (string | number)[] = Array.from({ length: 11 }, () => "");
+  totalRow[1] = "TOTAL";
+  totalRow[AMOUNT_COLUMN] = amountCell(totalCents, currency);
   return {
+    title: `Paiements — ${filters.period ? periodLabel(filters.period) : "tous les mois"}${filters.level ? ` · ${filters.level}` : ""}`,
+    totalRow,
+    numberFormats: { [AMOUNT_COLUMN]: exponent === 0 ? "#,##0" : `#,##0.${"0".repeat(exponent)}` },
     headers: ["Date", "Élève", "Niveau", "Mois", "Type", "Description", "Mode", `Montant (${currency})`, "Référence", "Montant perso", "Enregistré par"],
     rows: kept.map((p) => [
       localParts(p.paidAt).date,
