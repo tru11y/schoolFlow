@@ -34,27 +34,32 @@ export interface PaymentsSheet {
   numberFormats: Record<number, string>;
 }
 
-const AMOUNT_COLUMN = 7;
+const HEADERS = ["Date", "Élève", "Niveau", "Mois", "Type", "Description", "Mode", "Montant", "Référence", "Montant perso", "Enregistré par"] as const;
+const AMOUNT_COLUMN = HEADERS.indexOf("Montant");
+const STUDENT_COLUMN = HEADERS.indexOf("Élève");
+const VALID_PERIOD = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 /** Payments sheet (title, rows, total), optionally narrowed to one month ("YYYY-MM") and/or one class level. */
 export function buildPaymentsSheet(
   payments: ExportedPayment[],
   currency: CurrencyCode,
-  filters: { period?: string; level?: string } = {},
+  rawFilters: { period?: string; level?: string } = {},
 ): PaymentsSheet {
+  // A malformed month is ignored rather than turned into a garbage title.
+  const filters = { ...rawFilters, period: rawFilters.period && VALID_PERIOD.test(rawFilters.period) ? rawFilters.period : undefined };
   const kept = payments.filter(
     (p) => (!filters.period || monthOf(p) === filters.period) && (!filters.level || p.student.profile?.level === filters.level),
   );
   const { exponent } = CURRENCIES[currency];
   const totalCents = kept.reduce((sum, p) => sum + p.amountCents, 0);
-  const totalRow: (string | number)[] = Array.from({ length: 11 }, () => "");
-  totalRow[1] = "TOTAL";
+  const totalRow: (string | number)[] = HEADERS.map(() => "");
+  totalRow[STUDENT_COLUMN] = "TOTAL";
   totalRow[AMOUNT_COLUMN] = amountCell(totalCents, currency);
   return {
     title: `Paiements — ${filters.period ? periodLabel(filters.period) : "tous les mois"}${filters.level ? ` · ${filters.level}` : ""}`,
     totalRow,
     numberFormats: { [AMOUNT_COLUMN]: exponent === 0 ? "#,##0" : `#,##0.${"0".repeat(exponent)}` },
-    headers: ["Date", "Élève", "Niveau", "Mois", "Type", "Description", "Mode", `Montant (${currency})`, "Référence", "Montant perso", "Enregistré par"],
+    headers: HEADERS.map((h) => (h === "Montant" ? `Montant (${currency})` : h)),
     rows: kept.map((p) => [
       localParts(p.paidAt).date,
       `${p.student.lastName} ${p.student.firstName}`,

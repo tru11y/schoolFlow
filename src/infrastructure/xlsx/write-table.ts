@@ -71,7 +71,8 @@ export async function tableToXlsx(sheet: TableSheet): Promise<Buffer> {
   if (sheet.totalRow) put(5 + sheet.rows.length, sheet.totalRow, true);
 
   widths.forEach((w, i) => (ws.getColumn(i + 1).width = Math.min(Math.max(w + 2, 10), 48)));
-  ws.autoFilter = { from: { row: 4, column: 1 }, to: { row: 4, column: cols } };
+  // Filter the data rows only, so sorting or filtering never moves the total row.
+  ws.autoFilter = { from: { row: 4, column: 1 }, to: { row: 4 + sheet.rows.length, column: cols } };
 
   return Buffer.from(await wb.xlsx.writeBuffer());
 }

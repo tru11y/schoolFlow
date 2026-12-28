@@ -71,11 +71,14 @@ describe("title and total", () => {
     expect(buildPaymentsSheet([], "EUR").numberFormats[7]).toBe("#,##0.00");
   });
 
-  it("appends the total as the last CSV line", () => {
+  it("ignores a malformed month instead of building a garbage title", () => {
+    expect(buildPaymentsSheet([payment()], "FCFA", { period: "2026-13" }).title).toBe("Paiements — tous les mois");
+    expect(buildPaymentsSheet([payment()], "FCFA", { period: "abc" }).rows).toHaveLength(1);
+  });
+
+  it("keeps the CSV rows free of the total line", () => {
     const sheet = buildPaymentsSheet([payment()], "FCFA");
-    const lines = toCsv(sheet.headers, [...sheet.rows, sheet.totalRow]).trimEnd().split("\r\n");
-    expect(lines.at(-1)).toContain("TOTAL");
-    expect(lines.at(-1)).toContain("15000");
+    expect(toCsv(sheet.headers, sheet.rows)).not.toContain("TOTAL");
   });
 });
 

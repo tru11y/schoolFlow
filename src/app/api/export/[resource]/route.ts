@@ -28,7 +28,7 @@ interface Sheet {
   rows: unknown[][];
   /** Present on sheets that also export as a formatted .xlsx (`?format=xlsx`). */
   title?: string;
-  /** Closing line (totals), appended to the CSV and bolded in the .xlsx. */
+  /** Closing line (totals), bolded in the .xlsx only: a CSV stays one record per line. */
   totalRow?: unknown[];
   numberFormats?: Record<number, string>;
 }
@@ -333,7 +333,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ resource
       },
     });
   }
-  return new Response(toCsv(sheet.headers, sheet.totalRow ? [...sheet.rows, sheet.totalRow] : sheet.rows), {
+  return new Response(toCsv(sheet.headers, sheet.rows), {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
       "Content-Disposition": `attachment; filename="${name}-${date}.csv"`,
